@@ -1,0 +1,143 @@
+/* ==========================================================================
+   Haz tu alineación · mejoras (versión de prueba)
+   ========================================================================== */
+
+/* ---- Estado de la base de datos y cabecera del equipo ---- */
+.h85-status[hidden], .team-header[hidden], .restore-banner[hidden], .c3-banda[hidden], .c3-vacio[hidden] { display: none !important; }
+.h85-dateline { font: 600 12px Montserrat, sans-serif; color: var(--text-secondary); }
+.h85-dateline b { color: var(--text-primary); }
+.h85-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 760px; margin: 0 auto 16px; padding: 12px 16px; border-radius: 12px;
+    background: rgba(220, 53, 69, .08); border: 1px solid rgba(220, 53, 69, .35); color: var(--text-primary); font-size: 14px; }
+.h85-status > i { color: var(--error); font-size: 20px; }
+.h85-status > div:not(.h85-actions) { flex: 1 1 320px; }
+.h85-actions { display: flex; gap: 8px; align-items: center; }
+.h85-actions button { padding: 8px 14px; font-size: 13px; }
+.h85-actions .h85-close { background: transparent; color: var(--text-secondary); padding: 4px 8px; font-size: 18px; }
+
+.team-header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 12px; border-radius: 14px;
+    background: linear-gradient(120deg, var(--bg-secondary), var(--bg-primary)); border: 1px solid var(--border-color); }
+.team-header img { width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0,0,0,.25)); }
+.th-name { font: 800 18px Montserrat, sans-serif; color: var(--text-primary); }
+.th-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+button.th-link { background: none; padding: 0; color: var(--highlight); font-size: 12px; font-weight: 700; display: inline-flex; gap: 4px; }
+button.th-link:hover { background: none; text-decoration: underline; }
+body.dark button.th-link:hover { background: none; }
+
+.restore-banner { position: relative; margin-bottom: 12px; padding: 10px 36px 10px 14px; border-radius: 12px; font-size: 13px; color: var(--text-primary);
+    background: rgba(42, 82, 152, .08); border: 1px solid rgba(42, 82, 152, .3); display: flex; flex-direction: column; gap: 6px; }
+.restore-banner i { margin-right: 4px; color: var(--highlight); }
+.restore-banner .rb-warn i { color: var(--error); }
+.restore-banner .rb-close { position: absolute; top: 6px; right: 6px; background: none; color: var(--text-secondary); padding: 2px 8px; font-size: 18px; }
+
+/* ---- Campo y transcripción ---- */
+.lineup-dual { display: block; }
+body.campo-on .lineup-dual { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+body.campo-on .visual-field-container { padding: 0; background: none; margin-top: 0; }
+.transcripcion-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+@media (min-width: 1180px) {
+    body.campo-on .main-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+    body.campo-on .lineup-dual { grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); align-items: stretch; }
+    body.campo-on .transcripcion-col .lineup-output { flex: 1 1 auto; min-height: 280px; }
+    body.campo-on .lineup-section { max-height: none; position: static; }
+}
+
+/* ---- Panel de comprobación ---- */
+.validation-panel { border-radius: 10px; padding: 10px 12px; font-size: 13px; background: rgba(255, 193, 7, .08); border: 1px solid rgba(255, 193, 7, .45); color: var(--text-primary); }
+.validation-panel:empty { display: none; }
+.validation-panel.ok { background: rgba(40, 167, 69, .08); border-color: rgba(40, 167, 69, .45); }
+.validation-panel ul { margin: 6px 0 0 18px; padding: 0; }
+.validation-panel li { margin: 2px 0; }
+.validation-panel .vp-title { font-weight: 800; color: #b7791f; }
+body.dark .validation-panel .vp-title { color: #ffd43b; }
+.validation-panel .vp-ok { font-weight: 800; color: var(--success); }
+.validation-panel .vp-warns { color: var(--text-secondary); font-size: 12px; }
+#undoBtn:disabled { opacity: .5; }
+
+/* Lesionados o sancionados que siguen seleccionados */
+.player-card.disabled.selected, .player-card.disabled.selected-sub { outline: 3px solid var(--error); outline-offset: -1px; opacity: 1; }
+
+/* ---- Aviso breve ---- */
+.elb-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 100000;
+    background: rgba(15, 23, 42, .94); color: #fff; padding: 10px 18px; border-radius: 999px; font: 700 13px Montserrat, sans-serif;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: opacity .25s, transform .25s; max-width: 90vw; text-align: center; }
+.elb-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.elb-toast.ok { background: rgba(21, 128, 61, .95); }
+
+/* ---- Vista de campo ---- */
+.campo3d-wrap { background: linear-gradient(160deg, #0f172a, #0b1220 60%, #111827); border-radius: 18px; padding: 12px; color: #e5e7eb;
+    border: 1px solid rgba(255,255,255,.08); box-shadow: 0 14px 34px rgba(0,0,0,.35); user-select: none; -webkit-user-select: none; }
+.campo3d-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.c3-team { display: flex; align-items: center; gap: 8px; margin-right: auto; font: 800 16px Montserrat, sans-serif; letter-spacing: 1px; color: #fff; min-width: 0; }
+.c3-badge { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.5)); }
+.c3-chip { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 4px 10px; text-align: center; min-width: 64px; }
+.c3-chip small { display: block; font: 700 9px Montserrat, sans-serif; letter-spacing: 1.5px; text-transform: uppercase; color: #94a3b8; }
+.c3-chip strong { font: 800 16px Montserrat, sans-serif; color: #fff; white-space: nowrap; }
+.c3-chip .c3-form { color: #4ade80; }
+
+.campo3d { position: relative; width: 100%; aspect-ratio: 100 / 118; border-radius: 14px; overflow: hidden; background: #07110b; --f: 44px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), 0 10px 26px rgba(0,0,0,.45); }
+.campo3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.campo3d .c3-fg { pointer-events: none; z-index: 3000; }
+.c3-fichas { position: absolute; inset: 0; z-index: 2; }
+.c3-banda { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(74, 222, 128, .18), rgba(74, 222, 128, .32)); }
+.c3-banda.no { background: linear-gradient(180deg, rgba(248, 113, 113, .18), rgba(248, 113, 113, .32)); }
+.c3-banda span { position: absolute; transform: translate(-50%, -50%); font: 800 11px Montserrat, sans-serif; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.c3-vacio { position: absolute; inset: auto 0 45% 0; text-align: center; font: 700 14px Montserrat, sans-serif; color: rgba(255,255,255,.85); text-shadow: 0 2px 6px rgba(0,0,0,.8); z-index: 5; }
+.c3-msg { position: absolute; left: 50%; top: 12px; transform: translate(-50%, -8px); opacity: 0; transition: opacity .2s, transform .2s; z-index: 4000; pointer-events: none;
+    background: rgba(220, 38, 38, .95); color: #fff; font: 700 12px Montserrat, sans-serif; padding: 6px 12px; border-radius: 999px; max-width: 90%; text-align: center; }
+.c3-msg.show { opacity: 1; transform: translate(-50%, 0); }
+
+.ficha { position: absolute; display: flex; flex-direction: column; align-items: center; width: calc(var(--f) * 2);
+    transform: translate(-50%, -100%) scale(var(--s, 1)); transform-origin: 50% 100%; cursor: grab; touch-action: none; }
+.ficha:active { cursor: grabbing; }
+.ficha-cuerpo { position: relative; width: var(--f); height: var(--f); border-radius: 50%; padding: 3px; box-sizing: border-box; transition: transform .15s;
+    background: conic-gradient(from 210deg, var(--c), rgba(255,255,255,.75) 25%, var(--c) 50%, rgba(0,0,0,.35) 80%, var(--c));
+    box-shadow: 0 6px 14px rgba(0,0,0,.55), 0 0 0 2px rgba(0,0,0,.35); }
+.ficha-cara { width: 100%; height: 100%; border-radius: 50%; overflow: hidden; position: relative; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #43536e, #111827 75%); }
+.ficha-cara img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ficha-ini { color: #fff; font: 800 calc(var(--f) * .32) / 1 Montserrat, sans-serif; opacity: .9; }
+.ficha-num { position: absolute; top: -5px; left: -7px; width: calc(var(--f) * .44); height: calc(var(--f) * .44); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: #0b1220; color: #fff; border: 2px solid var(--c); font: 800 calc(var(--f) * .24) / 1 Montserrat, sans-serif; box-shadow: 0 2px 4px rgba(0,0,0,.5); }
+.ficha-pos { position: absolute; top: -5px; right: -10px; padding: 1px 5px; border-radius: 6px; background: var(--c); color: #fff;
+    font: 800 calc(var(--f) * .2) / 1.4 Montserrat, sans-serif; letter-spacing: .5px; box-shadow: 0 2px 4px rgba(0,0,0,.45); }
+.ficha-nombre { margin-top: 4px; max-width: calc(var(--f) * 1.95); padding: 2px 7px; border-radius: 999px; display: flex; align-items: center; gap: 4px; box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(15,23,42,.95), rgba(2,6,23,.95)); border: 1px solid rgba(255,255,255,.18); color: #fff;
+    font: 700 calc(var(--f) * .23) / 1.25 Montserrat, sans-serif; white-space: nowrap; }
+.ficha-nombre span { overflow: hidden; text-overflow: ellipsis; }
+.ficha-flag { width: 13px; height: 9px; object-fit: cover; border-radius: 2px; flex: none; }
+.ficha-sombra { position: absolute; bottom: -6px; left: 50%; width: calc(var(--f) * 1.25); height: calc(var(--f) * .32); transform: translateX(-50%); z-index: -1;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,.6), rgba(0,0,0,0) 70%); }
+.ficha:hover .ficha-cuerpo { transform: translateY(-2px) scale(1.05); }
+.ficha-objetivo .ficha-cuerpo { transform: scale(1.12); box-shadow: 0 0 0 3px #4ade80, 0 0 18px rgba(74,222,128,.8); }
+.ficha-origen { opacity: .3; }
+.ficha-baja .ficha-cara { filter: grayscale(1) brightness(.7); }
+.ficha-baja .ficha-cuerpo { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.45), 0 0 16px rgba(239,68,68,.85); }
+.ficha-baja-tag { position: absolute; bottom: -3px; left: 50%; transform: translateX(-50%); background: #ef4444; color: #fff; font: 800 9px/1.3 Montserrat, sans-serif; padding: 0 4px; border-radius: 4px; white-space: nowrap; }
+.ficha.ficha-ghost { position: fixed; z-index: 99999; pointer-events: none; transform-origin: 0 0; transform: none; filter: drop-shadow(0 14px 18px rgba(0,0,0,.6)); }
+.ghost-hint { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 8px; white-space: nowrap; padding: 4px 10px; border-radius: 8px;
+    background: #16a34a; color: #fff; font: 700 12px Montserrat, sans-serif; box-shadow: 0 4px 10px rgba(0,0,0,.4); }
+.ghost-hint.no { background: #dc2626; }
+.ghost-hint.oculto { display: none; }
+
+.c3-banquillo { margin-top: 10px; padding: 10px 8px 12px; border-radius: 14px; --f: 40px;
+    background: linear-gradient(180deg, rgba(30,41,59,.92), rgba(15,23,42,.96)); border: 1px solid rgba(255,255,255,.08); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+.c3-banq-label { font: 800 10px Montserrat, sans-serif; letter-spacing: 3px; color: #94a3b8; text-align: center; margin-bottom: 10px; text-transform: uppercase; }
+.c3-banq-fichas { display: flex; justify-content: center; gap: 6px 4px; flex-wrap: wrap; }
+.ficha.banca { position: relative; left: auto; top: auto; transform: none; width: calc(var(--f) * 1.95); padding-top: 4px; }
+.ficha.banca .ficha-sombra { display: none; }
+.ficha.vacia { cursor: default; opacity: .45; }
+.ficha.vacia .ficha-cuerpo { background: rgba(255,255,255,.15); box-shadow: none; border: 1px dashed rgba(255,255,255,.4); }
+.ficha.vacia .ficha-cara { background: transparent; }
+.c3-ayuda { margin: 10px 0 4px; font: 600 11px Montserrat, sans-serif; color: #94a3b8; text-align: center; line-height: 1.4; }
+.campo3d-wrap .btn-screenshot-vis { margin-top: 8px; }
+
+@media (max-width: 600px) {
+    .campo3d-wrap { padding: 8px; border-radius: 14px; }
+    .c3-chip { min-width: 0; padding: 3px 7px; }
+    .c3-chip strong { font-size: 13px; }
+    .c3-team { font-size: 14px; }
+    .c3-banquillo { --f: 34px; }
+    .team-header { padding: 8px 10px; }
+}
+.campo3d-wrap.capturando .ficha-sombra { display: none; }
