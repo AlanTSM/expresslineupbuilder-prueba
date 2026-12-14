@@ -493,3 +493,6 @@ body.ce-open { overflow: hidden; }
 .campo3d-wrap { position: relative; isolation: isolate; z-index: 0; }
 body.ce-open .elb-toast { bottom: auto; top: 18px; transform: translate(-50%, -20px); z-index: 100001; }
 body.ce-open .elb-toast.show { transform: translate(-50%, 0); }
+
+/* Sin ligaduras tipográficas: que <= y >= se vean tal cual se copian */
+textarea, pre, code, .elb-code, [class*="code"], #lineupOutput { font-variant-ligatures: none !important; font-feature-settings: "liga" 0, "calt" 0 !important; }
