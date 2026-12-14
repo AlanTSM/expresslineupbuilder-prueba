@@ -167,6 +167,15 @@
             }
         });
         toggleVisualMode(false);
+        ceBuildDom();
+        addFooter();
+    }
+
+    function addFooter() {
+        const f = document.createElement('footer');
+        f.className = 'elb-footer';
+        f.innerHTML = '<span><i class="fas fa-futbol"></i> Haz tu alineación</span><span class="sep">·</span><a href="https://www.tusoccermanager.com" target="_blank" rel="noopener">TuSoccerManager</a><span class="sep">·</span><span>Plantillas de la base de datos de jugadores del foro</span>';
+        document.querySelector('.container').appendChild(f);
     }
 
     let toastTimer = null;
@@ -600,8 +609,9 @@
         container.innerHTML =
             '<div class="campo3d-wrap">' +
             '<div class="campo3d-head"><div class="c3-team"><img class="c3-badge" alt=""><span class="c3-abbr"></span></div>' +
-            '<div class="c3-chip"><small>Formación</small><strong class="c3-form">—</strong></div>' +
-            '<div class="c3-chip"><small>Táctica</small><strong class="c3-tac">—</strong></div></div>' +
+            '<button type="button" class="c3-chip c3-formchip" aria-haspopup="listbox" aria-expanded="false"><small>Formación</small><strong class="c3-form">—</strong><i class="fas fa-chevron-down c3-caret no-captura"></i></button>' +
+            '<div class="c3-chip"><small>Táctica</small><strong class="c3-tac">—</strong></div>' +
+            '<div class="c3-formmenu no-captura" hidden>' + formMenuHTML() + '</div></div>' +
             '<div class="campo3d"><canvas class="c3-bg"></canvas><div class="c3-banda" hidden><span></span></div>' +
             '<div class="c3-fichas"></div><canvas class="c3-fg"></canvas>' +
             '<div class="c3-vacio" hidden>Selecciona jugadores para verlos en el campo</div><div class="c3-msg"></div></div>' +
@@ -615,6 +625,11 @@
         wrap.addEventListener('pointerup', onPointerUp);
         wrap.addEventListener('pointercancel', onPointerCancel);
         wrap.querySelector('.c3-captura').addEventListener('click', capturar);
+        wrap.querySelector('.c3-formchip').addEventListener('click', toggleFormMenu);
+        wrap.querySelector('.c3-formmenu').addEventListener('click', (e) => {
+            const b = e.target.closest('.fm-op');
+            if (b) applyFormation(FORMATIONS[+b.dataset.i]);
+        });
         if (window.ResizeObserver) {
             let raf = 0;
             new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!drag) renderVisualField(); }); })
@@ -879,6 +894,7 @@
         const wrap = document.querySelector('#visualFieldContainer .campo3d-wrap');
         if (!wrap) return;
         wrap.querySelector('.c3-form').textContent = formationText();
+        refreshFormUI();
         const t = $('tactics-btn').dataset.value;
         wrap.querySelector('.c3-tac').textContent = t ? t + ' · ' + getTacticDescription(t) : '—';
         const badge = currentTeam ? teamBadges[currentTeam.name] : '';
@@ -1086,6 +1102,476 @@
     }
 
     // ------------------------------------------------------------------
+    // Selector de formación (clic en el recuadro «Formación» del campo)
+    // ------------------------------------------------------------------
+    const BAND_KEYS = ['DF', 'DM', 'MF', 'AM', 'FW'];
+    // c = [DF, DM, MF, AM, FW]. Todas cumplen los límites de la comprobación (DF 2-6, MF 1-6, AM máx. 4, FW máx. 6)
+    const FORMATIONS = [
+        { c: [4, 0, 4, 0, 2], n: 'Clásica y equilibrada' },
+        { c: [4, 0, 3, 0, 3], n: 'Tres delanteros' },
+        { c: [4, 0, 5, 0, 1], n: 'Mediocampo poblado' },
+        { c: [4, 0, 2, 3, 1], n: 'Doble pivote y tres mediapuntas' },
+        { c: [4, 1, 4, 0, 1], n: 'Un pivote y cuatro de medio' },
+        { c: [4, 1, 2, 1, 2], n: 'Rombo' },
+        { c: [4, 0, 3, 1, 2], n: 'Tres de medio, mediapunta y dos arriba' },
+        { c: [4, 1, 1, 1, 3], n: 'Un hombre por línea y tres arriba' },
+        { c: [4, 0, 3, 2, 1], n: 'Árbol de Navidad' },
+        { c: [4, 0, 4, 1, 1], n: 'Con segundo punta' },
+        { c: [4, 0, 2, 2, 2], n: 'Dos pivotes, dos mediapuntas, dos puntas' },
+        { c: [4, 0, 2, 0, 4], n: 'Muy ofensiva' },
+        { c: [3, 0, 5, 0, 2], n: 'Línea de tres con carrileros' },
+        { c: [3, 0, 4, 0, 3], n: 'Línea de tres y ataque triple' },
+        { c: [3, 0, 4, 1, 2], n: 'Línea de tres con mediapunta' },
+        { c: [3, 1, 4, 0, 2], n: 'Línea de tres con pivote' },
+        { c: [5, 0, 3, 0, 2], n: 'Línea de cinco, dos delanteros' },
+        { c: [5, 0, 4, 0, 1], n: 'Muy defensiva' },
+        { c: [5, 0, 2, 1, 2], n: 'Línea de cinco con mediapunta' },
+        { c: [5, 0, 2, 0, 3], n: 'Línea de cinco y ataque triple' }
+    ];
+    FORMATIONS.forEach((f) => {
+        f.key = f.c.join(',');
+        f.label = f.c.filter((x) => x > 0).join('-');
+        f.desc = BAND_KEYS.map((k, i) => (f.c[i] ? f.c[i] + ' ' + k : '')).filter(Boolean).join(' · ');
+    });
+
+    function formationState() {
+        const st = selectedPlayers.slice(0, 11);
+        const filled = st.filter((s) => s.player);
+        if (filled.length < 11) return { ok: false, why: 'Selecciona primero los 11 titulares para poder elegir la formación.' };
+        const gk = st.filter((s) => s.position === 'GK').length;
+        if (gk !== 1) return { ok: false, why: 'Necesitas exactamente un portero titular para elegir la formación.' };
+        return { ok: true };
+    }
+    function currentKey() {
+        const c = [0, 0, 0, 0, 0];
+        selectedPlayers.slice(0, 11).forEach((s) => { if (s.player) { const i = BAND_KEYS.indexOf(s.position); if (i >= 0) c[i]++; } });
+        return c.join(',');
+    }
+    function hungarian(a) {
+        const n = a.length, INF = 1e18;
+        const u = new Array(n + 1).fill(0), v = new Array(n + 1).fill(0), p = new Array(n + 1).fill(0), way = new Array(n + 1).fill(0);
+        for (let i = 1; i <= n; i++) {
+            p[0] = i;
+            let j0 = 0;
+            const minv = new Array(n + 1).fill(INF), used = new Array(n + 1).fill(false);
+            do {
+                used[j0] = true;
+                const i0 = p[j0];
+                let delta = INF, j1 = 0;
+                for (let j = 1; j <= n; j++) {
+                    if (used[j]) continue;
+                    const cur = a[i0 - 1][j - 1] - u[i0] - v[j];
+                    if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+                    if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+                }
+                for (let j = 0; j <= n; j++) {
+                    if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
+                }
+                j0 = j1;
+            } while (p[j0] !== 0);
+            do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+        }
+        const ans = new Array(n);
+        for (let j = 1; j <= n; j++) ans[p[j] - 1] = j - 1;
+        return ans;
+    }
+    // Idoneidad de un jugador para una línea: Tk para DF, Ps para DM/MF/AM, Sh para FW (con desempates)
+    function slotScore(p, band, curPos) {
+        const tk = p.tk || 0, ps = p.ps || 0, sh = p.sh || 0;
+        let s;
+        if (band === 'DF') s = tk;
+        else if (band === 'DM') s = ps + 0.02 * tk;
+        else if (band === 'MF') s = ps;
+        else if (band === 'AM') s = ps + 0.02 * sh;
+        else s = sh;
+        const nat = p.position;
+        if ((band === 'DF' && nat === 'DF') || (band === 'FW' && nat === 'FW') || ((band === 'DM' || band === 'MF' || band === 'AM') && nat === 'MF')) s += 0.5;
+        if (band === curPos) s += 0.05;
+        return s;
+    }
+    // Devuelve { slotIndex: banda } para los 10 jugadores de campo, o null si no se puede
+    function assignFormation(f) {
+        const st = formationState();
+        if (!st.ok) return null;
+        const idx = [];
+        for (let i = 0; i < 11; i++) if (selectedPlayers[i].position !== 'GK') idx.push(i);
+        if (idx.length !== 10) return null;
+        const slots = [];
+        BAND_KEYS.forEach((k, i) => { for (let n = 0; n < f.c[i]; n++) slots.push(k); });
+        if (slots.length !== 10) return null;
+        const cost = idx.map((si, r) => slots.map((b, j) => -(slotScore(selectedPlayers[si].player, b, selectedPlayers[si].position) - 1e-6 * (r + j))));
+        const m = hungarian(cost);
+        const out = {};
+        idx.forEach((si, r) => { out[si] = slots[m[r]]; });
+        return out;
+    }
+    const doFormation = track(function (f) {
+        const asg = assignFormation(f);
+        if (!asg) return;
+        Object.keys(asg).forEach((k) => {
+            const s = selectedPlayers[+k];
+            s.position = asg[k];
+            s.player.customPosition = asg[k];
+            delete customX[s.player.name];
+        });
+        refreshAll();
+    });
+    function applyFormation(f) {
+        if (f.key === currentKey()) { closeFormMenu(); toast('Ya estás con la formación ' + f.label); return; }
+        const before = JSON.stringify([customConditionals, suggestedSubs, suggestedConds]);
+        doFormation(f);
+        const after = JSON.stringify([customConditionals, suggestedSubs, suggestedConds]);
+        closeFormMenu();
+        toast('Formación ' + f.label + ' aplicada' + (before !== after ? ' · condicionales ajustados a la nueva numeración ✓' : ''), 'ok');
+    }
+    function miniSVG(c) {
+        const rows = [];
+        BAND_KEYS.forEach((k, i) => { if (c[i] > 0) rows.push([k, c[i]]); });
+        let s = '<svg viewBox="0 0 60 64" aria-hidden="true"><rect x="1.5" y="1.5" width="57" height="61" rx="6" class="mf-pitch"/>' +
+            '<line x1="1.5" y1="26" x2="58.5" y2="26" class="mf-line"/><circle cx="30" cy="26" r="7" class="mf-line" fill="none"/>' +
+            '<rect x="17" y="49" width="26" height="13.5" class="mf-line" fill="none"/>';
+        s += '<circle cx="30" cy="57" r="3.4" fill="' + POS_COLORS.GK + '" class="mf-dot"/>';
+        const top = 9, bottom = 43;
+        rows.forEach((r, i) => {
+            const y = rows.length === 1 ? 26 : bottom - i * (bottom - top) / (rows.length - 1);
+            for (let j = 0; j < r[1]; j++) {
+                const x = 6 + (j + 1) * 48 / (r[1] + 1);
+                s += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.4" fill="' + POS_COLORS[r[0]] + '" class="mf-dot"/>';
+            }
+        });
+        return s + '</svg>';
+    }
+    function formMenuHTML() {
+        let h = '<div class="fm-head"><strong>Elige una formación</strong><span>Los 10 jugadores de campo se recolocan según sus atributos (Tk, Ps, Sh).</span></div><div class="fm-grid" role="listbox">';
+        FORMATIONS.forEach((f, i) => {
+            h += '<button type="button" class="fm-op" role="option" data-i="' + i + '" title="' + esc(f.label + ' · ' + f.desc + ' — ' + f.n) + '">' +
+                miniSVG(f.c) + '<b>' + f.label + '</b><small>' + f.desc + '</small><i class="fas fa-check fm-ok"></i></button>';
+        });
+        return h + '</div>';
+    }
+    function refreshFormUI() {
+        const wrap = document.querySelector('#visualFieldContainer .campo3d-wrap');
+        if (!wrap) return;
+        const chip = wrap.querySelector('.c3-formchip');
+        const st = formationState();
+        chip.classList.toggle('is-off', !st.ok);
+        chip.setAttribute('aria-disabled', st.ok ? 'false' : 'true');
+        chip.title = st.ok ? 'Cambiar de formación' : st.why;
+        const cur = currentKey();
+        wrap.querySelectorAll('.fm-op').forEach((b) => {
+            const on = FORMATIONS[+b.dataset.i].key === cur;
+            b.classList.toggle('actual', on);
+            b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+    }
+    function openFormMenu() {
+        const wrap = document.querySelector('#visualFieldContainer .campo3d-wrap');
+        if (!wrap) return;
+        const st = formationState();
+        if (!st.ok) { flashMsg(st.why); return; }
+        refreshFormUI();
+        const menu = wrap.querySelector('.c3-formmenu');
+        menu.hidden = false;
+        wrap.querySelector('.c3-formchip').setAttribute('aria-expanded', 'true');
+        const act = menu.querySelector('.fm-op.actual');
+        if (act && act.scrollIntoView) act.scrollIntoView({ block: 'nearest' });
+    }
+    function closeFormMenu() {
+        const wrap = document.querySelector('#visualFieldContainer .campo3d-wrap');
+        if (!wrap) return;
+        wrap.querySelector('.c3-formmenu').hidden = true;
+        wrap.querySelector('.c3-formchip').setAttribute('aria-expanded', 'false');
+    }
+    function toggleFormMenu() {
+        const m = document.querySelector('#visualFieldContainer .c3-formmenu');
+        if (m && !m.hidden) closeFormMenu(); else openFormMenu();
+    }
+    document.addEventListener('pointerdown', (e) => {
+        const m = document.querySelector('#visualFieldContainer .c3-formmenu');
+        if (m && !m.hidden && !e.target.closest('.c3-formmenu') && !e.target.closest('.c3-formchip')) closeFormMenu();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeFormMenu(); });
+
+    // ------------------------------------------------------------------
+    // Constructor visual de condicionales
+    // Genera exactamente la misma sintaxis que valida validateConditional():
+    //   acciones: SUB n n POS · SUB POS n POS (con IF INJURED|YELLOW|RED POS) · CHANGEPOS n POS · TACTIC x · CHANGEAGG n
+    //   condiciones: MIN op n · SCORE op n · SHOTS op n · YELLOW x · RED x · INJURED x   (op: =, >=, <=)
+    // ------------------------------------------------------------------
+    const CE_POS = ['GK', 'DF', 'DM', 'MF', 'AM', 'FW'];
+    const CE_TACT = ['A', 'C', 'D', 'E', 'L', 'N', 'P', 'T'];
+    const CE_OPS = { '=': 'igual a', '>=': 'al menos', '<=': 'como mucho' };
+    const ceState = { action: 'SUB', posTouched: false };
+    const ceItems = () => { const all = getOrderedPlayersWithNumbers(); return { all, starters: all.filter((o) => o.type === 'titular'), subs: all.filter((o) => o.type === 'suplente') }; };
+    const ceOptLabel = (o) => o.number + ' · ' + formatPlayerName(o.player.name) + ' (' + o.position + ')';
+    const ceOpts = (list) => list.map((o) => '<option value="' + o.number + '">' + esc(ceOptLabel(o)) + '</option>').join('');
+    const ceLineOpts = () => CE_POS.map((p) => '<option value="' + p + '">Cualquier ' + p + ' (' + POS_NAMES[p].toLowerCase() + ')</option>').join('');
+    function ceName(n) {
+        const o = getOrderedPlayersWithNumbers().find((x) => String(x.number) === String(n));
+        return o ? formatPlayerName(o.player.name) : 'el nº ' + n;
+    }
+    function ceWho(v, verbo) {
+        if (CE_POS.indexOf(v) >= 0) return 'un ' + POS_NAMES[v].toLowerCase() + ' (' + v + ')';
+        return ceName(v);
+    }
+    function ceScoreText(op, n) {
+        if (op === '=' && n === 0) return 'estemos empatando';
+        if (op === '<=' && n === -1) return 'vayamos perdiendo';
+        if (op === '>=' && n === 1) return 'vayamos ganando';
+        if (op === '<=' && n < 0) return 'perdamos por ' + (-n) + ' goles o más';
+        if (op === '>=' && n > 0) return 'ganemos por ' + n + ' goles o más';
+        if (op === '=' && n < 0) return 'perdamos por exactamente ' + (-n);
+        if (op === '=' && n > 0) return 'ganemos por exactamente ' + n;
+        return 'la diferencia de goles sea ' + CE_OPS[op] + ' ' + (n > 0 ? '+' : '') + n;
+    }
+    // Frase en español de una línea de condicional válida
+    function ceDescribe(line) {
+        const norm2 = String(line).trim().replace(/(MIN|SCORE|SHOTS)\s*(>=|<=|=)\s*/g, '$1 $2 ');
+        const t = norm2.split(/\s+/);
+        const i = t.indexOf('IF');
+        if (i < 0) return line;
+        const h = t.slice(0, i), c = t.slice(i + 1);
+        let act = line;
+        if (h[0] === 'SUB') act = 'Sustituir a ' + ceWho(h[1]) + ' por ' + ceName(h[2]) + ' (entra como ' + h[3] + ')';
+        else if (h[0] === 'CHANGEPOS') act = 'Pasar a ' + ceName(h[1]) + ' a ' + h[2] + ' (' + (POS_NAMES[h[2]] || h[2]).toLowerCase() + ')';
+        else if (h[0] === 'TACTIC') act = 'Cambiar la táctica a ' + h[1] + ' (' + getTacticDescription(h[1]) + ')';
+        else if (h[0] === 'CHANGEAGG') act = 'Cambiar la agresividad a ' + h[1];
+        const cl = [];
+        for (let k = 0; k < c.length;) {
+            const key = c[k];
+            if (key === 'MIN') { const n = c[k + 2]; cl.push(c[k + 1] === '=' ? 'sea el minuto ' + n : c[k + 1] === '>=' ? 'sea el minuto ' + n + ' o posterior' : 'sea el minuto ' + n + ' o anterior'); k += 3; }
+            else if (key === 'SCORE') { cl.push(ceScoreText(c[k + 1], parseInt(c[k + 2], 10))); k += 3; }
+            else if (key === 'SHOTS') { cl.push('los disparos sean ' + CE_OPS[c[k + 1]] + ' ' + c[k + 2]); k += 3; }
+            else if (key === 'INJURED') { cl.push('se lesione ' + ceWho(c[k + 1])); k += 2; }
+            else if (key === 'YELLOW') { cl.push(ceWho(c[k + 1]) + ' vea tarjeta amarilla'); k += 2; }
+            else if (key === 'RED') { cl.push(ceWho(c[k + 1]) + ' sea expulsado'); k += 2; }
+            else k++;
+        }
+        const j = cl.length > 1 ? cl.slice(0, -1).join(', ') + ' y ' + cl[cl.length - 1] : cl[0] || '';
+        return act + (j ? ' cuando ' + j : '') + '.';
+    }
+
+    const ceVal = (id) => { const e = $(id); return e ? e.value : ''; };
+    const ceChk = (k) => { const e = $('ce-' + k + '-on'); return !!(e && e.checked); };
+    function ceBuild() {
+        const errs = [];
+        const a = ceState.action;
+        let head = '', lineMode = false, off = '';
+        if (a === 'SUB') {
+            off = ceVal('ce-off');
+            const on = ceVal('ce-on'), pos = ceVal('ce-pos');
+            lineMode = CE_POS.indexOf(off) >= 0;
+            if (!off) errs.push('Elige quién sale.');
+            if (!on) errs.push('Elige quién entra.');
+            if (!pos) errs.push('Elige la posición con la que entra.');
+            head = 'SUB ' + off + ' ' + on + ' ' + pos;
+        } else if (a === 'CHANGEPOS') {
+            const p = ceVal('ce-cp'), pos = ceVal('ce-cppos');
+            if (!p) errs.push('Elige el jugador.');
+            if (!pos) errs.push('Elige la nueva posición.');
+            head = 'CHANGEPOS ' + p + ' ' + pos;
+        } else if (a === 'TACTIC') {
+            const t = ceVal('ce-tac');
+            if (!t) errs.push('Elige la nueva táctica.');
+            head = 'TACTIC ' + t;
+        } else {
+            head = 'CHANGEAGG ' + ceVal('ce-agg');
+        }
+        let tail;
+        if (lineMode) {
+            tail = 'IF ' + ceVal('ce-ev') + ' ' + off;
+        } else {
+            const parts = [];
+            if (ceChk('min')) {
+                const v = parseInt(ceVal('ce-min-val'), 10);
+                if (!(v >= 1 && v <= 120)) errs.push('El minuto debe estar entre 1 y 120.');
+                else parts.push('MIN ' + ceVal('ce-min-op') + ' ' + v);
+            }
+            if (ceChk('score')) parts.push('SCORE ' + ceVal('ce-score-op') + ' ' + parseInt(ceVal('ce-score-val'), 10));
+            if (ceChk('shots')) {
+                const v = parseInt(ceVal('ce-shots-val'), 10);
+                if (!(v >= 0 && v <= 99)) errs.push('Indica el número de disparos.');
+                else parts.push('SHOTS ' + ceVal('ce-shots-op') + ' ' + v);
+            }
+            [['yellow', 'YELLOW', 'la tarjeta amarilla'], ['red', 'RED', 'la tarjeta roja'], ['injured', 'INJURED', 'la lesión']].forEach((x) => {
+                if (!ceChk(x[0])) return;
+                const v = ceVal('ce-' + x[0] + '-who');
+                if (!v) errs.push('Elige a quién afecta ' + x[2] + '.'); else parts.push(x[1] + ' ' + v);
+            });
+            if (!parts.length && !errs.length) errs.push('Marca al menos una condición: ¿cuándo debe ocurrir?');
+            else if (!parts.length) errs.push('Marca al menos una condición: ¿cuándo debe ocurrir?');
+            tail = 'IF ' + parts.join(' ');
+        }
+        const line = head + ' ' + tail;
+        if (!errs.length && !validateConditional(line)) errs.push('Esta combinación no es válida para ESMS.');
+        return { line, errs, lineMode };
+    }
+
+    function ceRenderFields() {
+        const it = ceItems();
+        const a = ceState.action;
+        let h = '';
+        if (a === 'SUB') {
+            h = '<div class="ce-grid"><label><span>Sale</span><select id="ce-off"><option value="">Elige quién sale…</option>' +
+                '<optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="O cualquiera de una línea">' + ceLineOpts() + '</optgroup></select></label>' +
+                '<label><span>Entra</span><select id="ce-on"><option value="">Elige quién entra…</option>' + ceOpts(it.subs) + '</select></label>' +
+                '<label><span>Posición al entrar</span><select id="ce-pos"><option value="">Elige posición…</option>' + CE_POS.map((p) => '<option value="' + p + '">' + p + ' · ' + POS_NAMES[p] + '</option>').join('') + '</select></label></div>';
+        } else if (a === 'CHANGEPOS') {
+            h = '<div class="ce-grid"><label><span>Jugador</span><select id="ce-cp"><option value="">Elige jugador…</option><optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="Suplentes">' + ceOpts(it.subs) + '</optgroup></select></label>' +
+                '<label><span>Nueva posición</span><select id="ce-cppos"><option value="">Elige posición…</option>' + CE_POS.map((p) => '<option value="' + p + '">' + p + ' · ' + POS_NAMES[p] + '</option>').join('') + '</select></label></div>';
+        } else if (a === 'TACTIC') {
+            h = '<div class="ce-grid"><label><span>Nueva táctica</span><select id="ce-tac"><option value="">Elige táctica…</option>' + CE_TACT.map((t) => '<option value="' + t + '">' + t + ' (' + getTacticDescription(t) + ')</option>').join('') + '</select></label></div>';
+        } else {
+            h = '<div class="ce-grid"><label class="ce-wide"><span>Nueva agresividad: <b id="ce-agg-out">10</b></span><input type="range" id="ce-agg" min="0" max="20" value="10"></label></div>';
+        }
+        $('ceFields').innerHTML = h;
+        ceState.posTouched = false;
+    }
+    function ceCondsHTML() {
+        const whoOpts = function () {
+            const it = ceItems();
+            return '<option value="">Elige…</option><optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="Suplentes">' + ceOpts(it.subs) + '</optgroup><optgroup label="O cualquiera de una línea">' + ceLineOpts() + '</optgroup>';
+        };
+        const opSel = (id) => '<select id="' + id + '"><option value="=">igual a</option><option value="&gt;=">al menos</option><option value="&lt;=">como mucho</option></select>';
+        const row = (k, icon, title, body) => '<div class="ce-cond" data-k="' + k + '"><label class="ce-chk"><input type="checkbox" id="ce-' + k + '-on"><span><i class="fas ' + icon + '"></i> ' + title + '</span></label><div class="ce-cbody">' + body + '</div></div>';
+        let scoreVals = '';
+        for (let n = -5; n <= 5; n++) scoreVals += '<option value="' + n + '"' + (n === 0 ? ' selected' : '') + '>' + (n > 0 ? '+' + n : n) + '</option>';
+        return '<div id="ceNormal">' +
+            row('min', 'fa-clock', 'Minuto', '<span>es</span><select id="ce-min-op"><option value="=">exactamente</option><option value="&gt;=" selected>a partir de</option><option value="&lt;=">hasta</option></select><input type="number" id="ce-min-val" min="1" max="120" value="60"><span>min</span>') +
+            row('score', 'fa-futbol', 'Marcador',
+                '<div class="ce-chips"><button type="button" data-s="&lt;=|-1">Vamos perdiendo</button><button type="button" data-s="=|0">Empate</button><button type="button" data-s="&gt;=|1">Vamos ganando</button></div>' +
+                '<div class="ce-row2"><span>o diferencia de goles</span>' + opSel('ce-score-op') + '<select id="ce-score-val">' + scoreVals + '</select></div>') +
+            row('shots', 'fa-bullseye', 'Disparos', '<span>nº de disparos</span>' + opSel('ce-shots-op') + '<input type="number" id="ce-shots-val" min="0" max="99" value="5">') +
+            row('injured', 'fa-kit-medical', 'Lesión', '<span>se lesiona</span><select id="ce-injured-who">' + whoOpts() + '</select>') +
+            row('yellow', 'fa-square', 'Tarjeta amarilla', '<span>la ve</span><select id="ce-yellow-who">' + whoOpts() + '</select>') +
+            row('red', 'fa-square', 'Tarjeta roja', '<span>la ve</span><select id="ce-red-who">' + whoOpts() + '</select>') +
+            '</div>' +
+            '<div id="ceLineMode" hidden><div class="ce-row2"><span>Se aplica cuando un jugador de esa línea</span><select id="ce-ev"><option value="INJURED">se lesione</option><option value="YELLOW">vea tarjeta amarilla</option><option value="RED">sea expulsado</option></select></div></div>';
+    }
+    function ceUpdate() {
+        const b = ceBuild();
+        $('ceNormal').hidden = b.lineMode;
+        $('ceLineMode').hidden = !b.lineMode;
+        document.querySelectorAll('#ceConds .ce-cond').forEach((r) => r.classList.toggle('on', r.querySelector('input[type=checkbox]').checked));
+        const out = $('ce-agg-out');
+        if (out && $('ce-agg')) out.textContent = $('ce-agg').value;
+        const ok = !b.errs.length;
+        $('ceSentence').textContent = ok ? ceDescribe(b.line) : 'Completa los pasos para ver aquí el resumen.';
+        $('ceCode').textContent = ok ? b.line : '—';
+        $('ceErrs').innerHTML = ok ? '' : b.errs.map((e) => '<li>' + esc(e) + '</li>').join('');
+        $('ceResult').classList.toggle('ok', ok);
+        $('ceAdd').disabled = !ok;
+    }
+    function ceRenderList() {
+        const all = customConditionals.map((c, i) => ({ c, i, custom: true })).concat(suggestedSubs.concat(suggestedConds).map((c) => ({ c, custom: false })));
+        $('ceList').innerHTML = all.length ? all.map((x) =>
+            '<li><div><span class="cl-txt">' + esc(ceDescribe(x.c)) + '</span><code>' + esc(x.c) + '</code></div>' +
+            (x.custom ? '<button type="button" class="ce-del" data-i="' + x.i + '" title="Quitar este condicional"><i class="fas fa-trash-can"></i></button>' : '<em>sugerido</em>') + '</li>').join('')
+            : '<li class="vacio">Todavía no hay condicionales.</li>';
+    }
+    const ceAddLine = track(function (line) {
+        customConditionals.push(line);
+        updateLineup();
+        updateConditionalsDeleteSelect();
+        if (typeof updateCurrentConditionals === 'function') updateCurrentConditionals();
+    });
+    const ceDelLine = track(function (i) {
+        if (i < 0 || i >= customConditionals.length) return;
+        customConditionals.splice(i, 1);
+        updateLineup();
+        updateConditionalsDeleteSelect();
+        if (typeof updateCurrentConditionals === 'function') updateCurrentConditionals();
+    });
+    function ceOpen() {
+        $('ceConds').innerHTML = ceCondsHTML();
+        ceRenderFields();
+        ceRenderList();
+        ceUpdate();
+        $('ceOverlay').hidden = false;
+        document.body.classList.add('ce-open');
+        const f = $('ceFields').querySelector('select,input');
+        if (f) setTimeout(() => f.focus(), 30);
+    }
+    function ceClose() { $('ceOverlay').hidden = true; document.body.classList.remove('ce-open'); }
+    function ceBuildDom() {
+        const ov = document.createElement('div');
+        ov.id = 'ceOverlay';
+        ov.className = 'ce-overlay';
+        ov.hidden = true;
+        ov.innerHTML =
+            '<div class="ce-modal" role="dialog" aria-modal="true" aria-labelledby="ceTitle">' +
+            '<button type="button" class="ce-x" id="ceClose" aria-label="Cerrar">×</button>' +
+            '<h3 id="ceTitle"><i class="fas fa-wand-magic-sparkles"></i> Constructor de condicionales</h3>' +
+            '<p class="ce-intro">Elige qué quieres que pase y cuándo. El código se genera solo, con los números de jugador siempre al día.</p>' +
+            '<section class="ce-step"><h4><span>1</span> ¿Qué quieres que pase?</h4>' +
+            '<div class="ce-seg" id="ceAction" role="tablist">' +
+            '<button type="button" data-a="SUB" class="on"><i class="fas fa-right-left"></i> Sustitución</button>' +
+            '<button type="button" data-a="CHANGEPOS"><i class="fas fa-arrows-up-down-left-right"></i> Cambio de posición</button>' +
+            '<button type="button" data-a="TACTIC"><i class="fas fa-chess"></i> Táctica</button>' +
+            '<button type="button" data-a="CHANGEAGG"><i class="fas fa-fire"></i> Agresividad</button></div>' +
+            '<div id="ceFields"></div></section>' +
+            '<section class="ce-step"><h4><span>2</span> ¿Cuándo?</h4><div id="ceConds"></div></section>' +
+            '<section class="ce-result" id="ceResult"><h4><i class="fas fa-circle-check"></i> Resultado</h4><p id="ceSentence"></p><code id="ceCode"></code><ul id="ceErrs"></ul></section>' +
+            '<div class="ce-actions"><button type="button" class="green" id="ceAdd"><i class="fas fa-plus"></i> Añadir condicional</button><button type="button" class="ce-ghost" id="ceClose2">Cerrar</button></div>' +
+            '<section class="ce-list"><h4><i class="fas fa-list-check"></i> Condicionales actuales</h4><ul id="ceList"></ul></section></div>';
+        document.body.appendChild(ov);
+        ov.addEventListener('pointerdown', (e) => { if (e.target === ov) ceClose(); });
+        $('ceClose').onclick = ceClose;
+        $('ceClose2').onclick = ceClose;
+        $('ceAction').addEventListener('click', (e) => {
+            const b = e.target.closest('button[data-a]');
+            if (!b) return;
+            ceState.action = b.dataset.a;
+            document.querySelectorAll('#ceAction button').forEach((x) => x.classList.toggle('on', x === b));
+            ceRenderFields();
+            ceUpdate();
+        });
+        ov.addEventListener('input', (e) => {
+            const t = e.target;
+            if (t.id === 'ce-pos') ceState.posTouched = true;
+            const body = t.closest && t.closest('.ce-cbody');
+            if (body) { const cb = body.parentNode.querySelector('input[type=checkbox]'); if (cb && !cb.checked) cb.checked = true; }
+            if (t.id === 'ce-off' && !ceState.posTouched) {
+                const o = ceItems().all.find((x) => String(x.number) === t.value);
+                const ps = $('ce-pos');
+                if (ps) ps.value = o ? o.position : (CE_POS.indexOf(t.value) >= 0 ? t.value : '');
+            }
+            ceUpdate();
+        });
+        ov.addEventListener('click', (e) => {
+            const chip = e.target.closest('.ce-chips button');
+            if (chip) {
+                const p = chip.dataset.s.split('|');
+                $('ce-score-op').value = p[0];
+                $('ce-score-val').value = p[1];
+                $('ce-score-on').checked = true;
+                ceUpdate();
+                return;
+            }
+            const del = e.target.closest('.ce-del');
+            if (del) { ceDelLine(parseInt(del.dataset.i, 10)); ceRenderList(); toast('Condicional eliminado'); }
+        });
+        $('ceAdd').onclick = () => {
+            const b = ceBuild();
+            if (b.errs.length) return;
+            ceAddLine(b.line);
+            ceRenderList();
+            toast('Condicional añadido ✓', 'ok');
+        };
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('ceOverlay').hidden) ceClose(); });
+        // Botón de acceso junto a «Añadir condicionales»
+        const mgmt = document.querySelector('.conditionals-management');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'openCondEditor';
+        btn.className = 'ce-open-btn';
+        btn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Constructor visual';
+        btn.title = 'Crea condicionales eligiendo opciones, sin escribir código';
+        btn.onclick = ceOpen;
+        mgmt.insertBefore(btn, mgmt.children[1] || null);
+    }
+
+    // ------------------------------------------------------------------
     // Captura de pantalla
     // ------------------------------------------------------------------
     function capturar() {
@@ -1114,5 +1600,5 @@
     else init();
 
     // Para pruebas automáticas
-    window.__elb = { getH85, snapshot, applyState, collectIssues, remapConditional, numbersByName, evaluateSwap, makeGeo, get geo() { return geo; }, get undoCount() { return undoStack.length; }, get currentTeam() { return currentTeam; } };
+    window.__elb = { ceBuild, ceDescribe, FORMATIONS, assignFormation, getH85, snapshot, applyState, collectIssues, remapConditional, numbersByName, evaluateSwap, makeGeo, get geo() { return geo; }, get undoCount() { return undoStack.length; }, get currentTeam() { return currentTeam; } };
 })();
