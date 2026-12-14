@@ -115,7 +115,7 @@
         header.innerHTML = '<img id="teamHeaderBadge" alt="">' +
             '<div class="th-info"><div id="teamHeaderName" class="th-name"></div>' +
             '<div class="th-meta"><span id="teamHeaderDate"></span>' +
-            '<button type="button" class="th-link" id="btnRecargar" title="Volver a leer la base de datos de jugadores"><i class="fas fa-rotate-right"></i> Recargar</button>' +
+            '<button type="button" class="th-link" id="btnCargar" title="Cargar una alineación guardada (.txt)"><i class="fas fa-folder-open"></i> Cargar</button>' +
             '<button type="button" class="th-link" id="btnEmpezar" title="Borra la alineación guardada de este equipo"><i class="fas fa-eraser"></i> Empezar de nuevo</button></div></div>';
         lineup.insertBefore(header, lineup.firstChild);
         const banner = document.createElement('div');
@@ -156,7 +156,16 @@
         toast.className = 'elb-toast';
         document.body.appendChild(toast);
 
-        $('btnRecargar').onclick = recargar;
+        $('btnCargar').onclick = () => { snd('clic'); $('loadLineupFile').click(); };
+        $('btnSugeridos').onclick = () => toggleSugeridos();
+        // Bloque derecho: el contenido va en un contenedor que acompaña al scroll (sin barra interna)
+        const inner = document.createElement('div');
+        inner.id = 'lineupSticky';
+        inner.className = 'lineup-sticky';
+        while (lineup.firstChild) inner.appendChild(lineup.firstChild);
+        lineup.appendChild(inner);
+        window.addEventListener('resize', updateStickyTop);
+        if (window.ResizeObserver) new ResizeObserver(updateStickyTop).observe(inner);
         $('btnEmpezar').onclick = empezarDeNuevo;
         $('teamAbbr').addEventListener('input', () => { renderValidation(); saveState(); updateHead(); });
         document.addEventListener('keydown', (e) => {
@@ -247,7 +256,7 @@
             });
             if (best && bestScore >= 0.6) {
                 const info = TEAM_INFO[norm(best.name)] || { code: '' };
-                currentTeam = { name: best.name, code: info.code, mundial: false };
+                currentTeam = { name: best.name, code: info.code, mundial: false, pegada: true }; // plantilla importada (pegada): abreviación editable
                 team = best.name;
             }
         } catch (err) { console.warn('No se pudo identificar el equipo:', err); }
@@ -303,6 +312,8 @@
         return prevResetAll.apply(this, arguments);
     };
 
+    // Abreviación oficial: solo con plantilla cargada desde el escudo (no con plantilla importada)
+    const officialCode = () => (currentTeam && currentTeam.code && !currentTeam.pegada ? currentTeam.code.toUpperCase() : '');
     function applyTeamUI() {
         const h = $('teamHeader');
         if (!h) return;
@@ -317,15 +328,13 @@
         else if (currentTeam && h85Cache && h85Cache.date) meta = 'Plantilla actualizada el ' + h85Cache.date;
         else meta = 'Plantilla pegada a mano';
         $('teamHeaderDate').textContent = meta;
-        $('btnRecargar').style.display = currentTeam && !currentTeam.mundial ? '' : 'none';
+        // Con plantilla de la base de datos solo vale la abreviación oficial; con plantilla importada se puede escribir
+        const official = !!officialCode();
+        const ab = $('teamAbbr');
+        ab.readOnly = official;
+        ab.classList.toggle('abbr-oficial', official);
+        ab.title = official ? 'Abreviación oficial del equipo (solo se puede cambiar con una plantilla importada)' : 'Abreviación del equipo (3 letras)';
         $('btnEmpezar').style.display = currentTeam ? '' : 'none';
-    }
-
-    async function recargar() {
-        if (!currentTeam || currentTeam.mundial) return;
-        const keep = snapshot();
-        const ok = await loadTeamFromH85(currentTeam.name, { force: true, keep });
-        if (ok) toast('Plantilla recargada' + (h85Cache && h85Cache.date ? ' (actualizada el ' + h85Cache.date + ')' : ''), 'ok');
     }
 
     function empezarDeNuevo() {
@@ -370,9 +379,9 @@
         suggestedSubs = (st.ss || []).slice();
         suggestedConds = (st.sc || []).slice();
         customX = Object.assign({}, st.x || {});
-        $('teamAbbr').value = st.abbr || '';
+        $('teamAbbr').value = officialCode() || st.abbr || '';
         const tb = $('tactics-btn');
-        if (st.tactic) { tb.textContent = st.tactic + ' (' + getTacticDescription(st.tactic) + ')'; tb.dataset.value = st.tactic; }
+        if (st.tactic) { tb.textContent = st.tactic; tb.title = getTacticDescription(st.tactic); tb.dataset.value = st.tactic; }
         else { tb.textContent = 'Seleccionar'; tb.dataset.value = ''; }
         $('aggSlider').value = st.agg || 0;
         $('aggValue').textContent = st.agg || 0;
@@ -518,9 +527,213 @@
         wrap('selectTactic', () => { const top = trackDepth === 0; return () => { if (top) snd('clic'); }; });
         wrap('selectPKTaker', () => { const top = trackDepth === 0; return () => { if (top) snd('clic'); }; });
     })();
+    // ------------------------------------------------------------------
+    // Condicionales: comprobación fiel a esms_real (port del parser de esms_plus 3.08)
+    //   SUB <1-16|GK|DF|DM|MF|AM|FW> <1-16> <POS> IF …   · TACTIC <A C D E L N P T> IF …
+    //   CHANGEPOS <1-16> <POS> IF …                        · CHANGEAGG <1-20> IF …
+    //   condiciones (una o más, separadas por espacios, sin AND):
+    //   MIN|SCORE|SHOTS <=|>=|<=> n  ·  RED|YELLOW|INJURED <1-16|POS|OGK ODF ODM OMF OAM OFW OPL>
+    //   Más estricto que ESMS solo donde ESMS aceptaría algo sin sentido (minuto > 120, valores no numéricos,
+    //   condición repetida —ESMS se quedaría con la última—, el mismo jugador sale y entra).
+    // ------------------------------------------------------------------
+    const K_POS = ['GK', 'DF', 'DM', 'MF', 'AM', 'FW'];
+    const K_OPOS = ['OGK', 'ODF', 'ODM', 'OMF', 'OAM', 'OFW', 'OPL'];
+    const K_TACT = ['A', 'C', 'D', 'E', 'L', 'N', 'P', 'T'];
+    function condCheck(line) {
+        const s = String(line == null ? '' : line).trim();
+        const bad = (reason) => ({ ok: false, reason });
+        if (!s) return bad('Línea vacía.');
+        if (/[a-z]/.test(s)) return bad('ESMS distingue mayúsculas: escribe el condicional en MAYÚSCULAS.');
+        const t = s.split(/\s+/);
+        let i = 0;
+        const next = () => t[i++];
+        const num = (v, lo, hi) => /^\d+$/.test(v || '') && +v >= lo && +v <= hi;
+        const kw = next();
+        if (kw === 'SUB') {
+            const out = next(), inn = next(), pos = next();
+            if (pos === undefined) return bad('Faltan datos: SUB <sale> <entra> <posición> IF <condición>.');
+            if (!(K_POS.indexOf(out) >= 0 || num(out, 1, 16))) return bad('Quien sale debe ser un número del 1 al 16 o una posición (GK, DF, DM, MF, AM, FW).');
+            if (!num(inn, 1, 16)) return bad('Quien entra debe ser un número del 1 al 16.');
+            if (out === inn) return bad('Sale y entra el mismo jugador.');
+            if (K_POS.indexOf(pos) < 0) return bad('Posición no válida: «' + pos + '» (usa GK, DF, DM, MF, AM o FW).');
+        } else if (kw === 'TACTIC') {
+            const tc = next();
+            if (tc === undefined) return bad('Falta la táctica: TACTIC <A, C, D, E, L, N, P o T> IF <condición>.');
+            if (K_TACT.indexOf(tc) < 0) return bad('Táctica no válida: «' + tc + '» (usa A, C, D, E, L, N, P o T).');
+        } else if (kw === 'CHANGEPOS') {
+            const n = next(), pos = next();
+            if (pos === undefined) return bad('Faltan datos: CHANGEPOS <jugador> <posición> IF <condición>.');
+            if (!num(n, 1, 16)) return bad('El jugador debe ser un número del 1 al 16.');
+            if (K_POS.indexOf(pos) < 0) return bad('Posición no válida: «' + pos + '» (usa GK, DF, DM, MF, AM o FW).');
+        } else if (kw === 'CHANGEAGG') {
+            const v = next();
+            if (v === undefined) return bad('Falta la agresividad: CHANGEAGG <1-20> IF <condición>.');
+            if (!num(v, 1, 20)) return bad('La agresividad debe ser un número del 1 al 20.');
+        } else if (kw === 'AGG') {
+            return bad('AGG no es un condicional: va en su propia línea, debajo de PK.');
+        } else {
+            return bad('Orden desconocida «' + kw + '» (usa SUB, TACTIC, CHANGEPOS o CHANGEAGG).');
+        }
+        const ifTok = next();
+        if (ifTok !== 'IF') return bad(ifTok === undefined ? 'Falta IF y la condición.' : 'Se esperaba IF y aparece «' + ifTok + '» (sobra o falta algún dato antes de IF).');
+        if (i >= t.length) return bad('Falta la condición después de IF.');
+        const seen = {};
+        while (i < t.length) {
+            const ct = next();
+            if (/^(MIN|SCORE|SHOTS)(=|>=|<=|<|>)/.test(ct)) return bad('Separa con espacios la condición y el signo: «' + ct.replace(/^(MIN|SCORE|SHOTS)/, '$1 ') + '…».');
+            if (ct === 'MIN' || ct === 'SCORE' || ct === 'SHOTS') {
+                const op = next(), v = next();
+                if (['=', '>=', '<='].indexOf(op) < 0) return bad('Después de ' + ct + ' va =, >= o <= (separado por espacios).');
+                if (v === undefined) return bad('Falta el valor después de ' + ct + ' ' + op + '.');
+                if (ct === 'MIN') {
+                    if (!/^\d+$/.test(v)) return bad('El minuto debe ser un número entero.');
+                    if (+v > 120) return bad('El minuto no puede ser mayor que 120.');
+                } else if (!/^[+-]?\d+$/.test(v)) return bad('El valor de ' + ct + ' debe ser un número entero.');
+            } else if (ct === 'RED' || ct === 'YELLOW' || ct === 'INJURED') {
+                const p = next();
+                if (p === undefined) return bad('Falta a quién se refiere ' + ct + ' (número 1-16, posición o posición rival como OFW).');
+                if (!(K_POS.indexOf(p) >= 0 || K_OPOS.indexOf(p) >= 0 || num(p, 1, 16))) return bad('Después de ' + ct + ' va un número del 1 al 16, una posición (DF…) o una posición rival (ODF…); «' + p + '» no vale.');
+            } else if (ct === 'IF') {
+                return bad('IF solo puede aparecer una vez; las condiciones se encadenan sin repetir IF.');
+            } else {
+                return bad('Condición desconocida «' + ct + '» (usa MIN, SCORE, SHOTS, RED, YELLOW o INJURED).');
+            }
+            if (seen[ct]) return bad('La condición ' + ct + ' está repetida: ESMS solo tendría en cuenta la última.');
+            seen[ct] = true;
+        }
+        return { ok: true, reason: '' };
+    }
+    window.validateConditional = (c) => condCheck(c).ok;
+    window.elbCondCheck = condCheck;
+    // Avisos de cómo los ejecuta ESMS (válidos, pero con efecto distinto al esperado)
+    function condIssues(all, errs, warns) {
+        all.forEach((c) => { const r = condCheck(c); if (!r.ok) errs.push('Condicional no válido «' + c + '»: ' + r.reason); });
+        const kind = (c) => c.trim().split(/\s+/)[0];
+        const nAgg = all.filter((c) => kind(c) === 'CHANGEAGG').length;
+        if (nAgg > 1) warns.push('Hay ' + nAgg + ' condicionales CHANGEAGG: ESMS solo tiene en cuenta el último.');
+        ['SUB', 'TACTIC', 'CHANGEPOS'].forEach((k) => {
+            const n = all.filter((c) => kind(c) === k).length;
+            if (n > 21) warns.push('Hay ' + n + ' condicionales ' + k + ': ESMS solo revisa los 21 primeros.');
+        });
+        all.forEach((c) => { if (/^CHANGEPOS\s+\d+\s+GK\b/.test(c.trim())) warns.push('«' + c + '»: ESMS ignora los cambios de posición a portero (GK).'); });
+    }
+    // Importar condicionales: explica por qué se rechaza cada línea
+    const importCondText = track(function (text) {
+        const ok = [], bad = [];
+        String(text).split(/\r?\n/).forEach((raw, k) => {
+            const l = raw.trim();
+            if (!l) return;
+            const r = condCheck(l);
+            if (r.ok) ok.push(l); else bad.push('Línea ' + (k + 1) + ': ' + l + '\n   → ' + r.reason);
+        });
+        if (ok.length) {
+            customConditionals.push.apply(customConditionals, ok);
+            updateLineup();
+            updateConditionalsDeleteSelect();
+            if (typeof updateCurrentConditionals === 'function') updateCurrentConditionals();
+            showMessage(ok.length === 1 ? '1 condicional importado' : ok.length + ' condicionales importados', 'success');
+        }
+        if (bad.length) { snd('error'); alert('Estas líneas no son condicionales válidos para ESMS y no se han importado:\n\n' + bad.join('\n')); }
+        else if (ok.length) snd('anadir');
+        return { ok: ok.length, bad: bad.length };
+    });
+    window.elbImportCondText = importCondText;
+    window.importConditionals = function () {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.txt';
+        input.onchange = (ev) => {
+            const f = ev.target.files[0];
+            if (!f) return;
+            const rd = new FileReader();
+            rd.onload = (e) => importCondText(e.target.result);
+            rd.readAsText(f);
+        };
+        input.click();
+    };
+    // Modo simple: mismas opciones que admite ESMS
+    const prevSetupCP = window.setupConditionalsPopup;
+    window.setupConditionalsPopup = function () {
+        const r = prevSetupCP.apply(this, arguments);
+        try { enhanceSimple(); } catch (e) { /* la ventana sigue funcionando como antes */ }
+        return r;
+    };
+    function enhanceSimple() {
+        const all = getOrderedPlayersWithNumbers();
+        const subs = all.filter((o) => o.type === 'suplente');
+        const group = (label, opts) => { const g = document.createElement('optgroup'); g.label = label; opts.forEach((o) => g.appendChild(new Option(o[1], o[0]))); return g; };
+        const ag = $('aggression-new');
+        if (ag) Array.from(ag.options).forEach((o) => { if (o.value === '0') o.remove(); });
+        const off = $('sub-off');
+        if (off && !off.querySelector('optgroup[data-extra]')) {
+            const g1 = group('Suplentes (si ya han entrado)', subs.map((o) => [String(o.number), o.number + ' ' + formatPlayerName(o.player.name) + ' (' + o.position + ')']));
+            const g2 = group('Cualquiera de una línea (el que peor esté jugando)', K_POS.map((p) => [p, 'Cualquier ' + p + ' (' + POS_NAMES[p].toLowerCase() + ')']));
+            g1.dataset.extra = g2.dataset.extra = '1';
+            if (subs.length) off.appendChild(g1);
+            off.appendChild(g2);
+        }
+        ['tactic', 'sub', 'reposition', 'aggression'].forEach((p) => ['yellow', 'red', 'injured'].forEach((k) => {
+            const sel = $(p + '-if-' + k);
+            if (!sel || sel.querySelector('optgroup[data-rival]')) return;
+            const g = group('Del rival', K_OPOS.slice(0, 6).map((o) => [o, 'Cualquier ' + o.slice(1) + ' rival (' + POS_NAMES[o.slice(1)].toLowerCase() + ')']));
+            g.dataset.rival = '1';
+            sel.appendChild(g);
+        }));
+        document.querySelectorAll('#conditionals-popup [id$="-score-value"]').forEach((sel) => {
+            if (sel.querySelector('option[value="-5"]')) return;
+            sel.innerHTML = '<option value="">Seleccionar</option>';
+            for (let n = -5; n <= 5; n++) sel.appendChild(new Option((n > 0 ? '+' : '') + n, String(n)));
+        });
+        const rp = $('reposition-position');
+        if (rp) Array.from(rp.options).forEach((o) => { if (o.value === 'GK') o.remove(); });
+    }
+    // Botón «Sugeridos»: añade y quita las sustituciones y condicionales sugeridos (solo los suyos)
+    const toggleSugeridos = track(function () {
+        const on = suggestedSubs.length + suggestedConds.length > 0;
+        if (on) { suggestedSubs = []; suggestedConds = []; }
+        else {
+            suggestedSubs = generateSuggestedSubs();
+            let sc = generateSuggestedConds($('tactics-btn').dataset.value || '');
+            const firstAgg = sc.findIndex((c) => /^CHANGEAGG/.test(c));
+            sc = sc.filter((c, k) => !/^CHANGEAGG/.test(c) || k === firstAgg); // ESMS solo usaría el último CHANGEAGG
+            suggestedConds = sc;
+        }
+        updateLineup();
+        updateConditionalsDeleteSelect();
+        if (typeof updateCurrentConditionals === 'function') updateCurrentConditionals();
+        snd(on ? 'quitar' : 'anadir');
+        toast(on ? 'Sugeridos quitados' : 'Sugeridos añadidos ✓', on ? '' : 'ok');
+    });
+    window.elbToggleSugeridos = toggleSugeridos;
+    function paintSugeridos() {
+        const b = $('btnSugeridos');
+        if (!b) return;
+        const on = suggestedSubs.length + suggestedConds.length > 0;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    // Bloque derecho: si cabe en pantalla se queda arriba; si no, baja con la página y se fija al llegar a su final
+    function updateStickyTop() {
+        const el = $('lineupSticky');
+        if (!el) return;
+        const h = el.offsetHeight, vh = window.innerHeight;
+        const top = h + 28 <= vh ? 14 : vh - h - 14;
+        el.style.setProperty('--elb-sticky-top', top + 'px');
+    }
+    window.elbUpdateStickyTop = updateStickyTop;
+
     const prevParseLineup = window.parseAndLoadLineup;
     window.parseAndLoadLineup = track(function (content) {
         prevParseLineup(content);
+        // Los condicionales del archivo son del usuario (no «sugeridos»): se conservan en su orden
+        const inFile = new Set(customConditionals.concat(suggestedSubs, suggestedConds));
+        customConditionals = String(content).split('\n').map((l) => l.trim()).filter((l) => inFile.has(l));
+        suggestedSubs = [];
+        suggestedConds = [];
+        if (officialCode()) $('teamAbbr').value = officialCode();
+        updateLineup();
+        updateConditionalsDeleteSelect();
+        snd('cargada');
         const unavailable = selectedPlayers.filter((s) => s.player && !s.player.isAvailable).map((s) => s.player);
         if (unavailable.length) showRestoreBanner(null, { unavailable, missing: [] });
     });
@@ -563,6 +776,7 @@
                 if (bad.length) warns.push('El condicional «' + c + '» usa el nº ' + bad.join(', ') + ', que no tiene jugador.');
             });
         }
+        condIssues(customConditionals.concat(suggestedSubs, suggestedConds), errs, warns);
         return { errs, warns };
     }
     function renderValidation() {
@@ -600,6 +814,8 @@
         const r = prevUpdateLineup.apply(this, arguments);
         renderValidation();
         saveState();
+        paintSugeridos();
+        updateStickyTop();
         return r;
     };
 
@@ -639,7 +855,7 @@
         if (wrap) return wrap;
         container.innerHTML =
             '<div class="campo3d-wrap">' +
-            '<div class="campo3d-head"><div class="c3-team"><img class="c3-badge" alt=""><span class="c3-abbr"></span></div>' +
+            '<div class="campo3d-head">' +
             '<button type="button" class="c3-chip c3-formchip" aria-haspopup="listbox" aria-expanded="false"><small>Formación</small><strong class="c3-form">—</strong><i class="fas fa-chevron-down c3-caret no-captura"></i></button>' +
             '<div class="c3-chip"><small>Táctica</small><strong class="c3-tac">—</strong></div>' +
             '<div class="c3-formmenu no-captura" hidden>' + formMenuHTML() + '</div></div>' +
@@ -928,10 +1144,6 @@
         refreshFormUI();
         const t = $('tactics-btn').dataset.value;
         wrap.querySelector('.c3-tac').textContent = t ? t + ' · ' + getTacticDescription(t) : '—';
-        const badge = currentTeam ? teamBadges[currentTeam.name] : '';
-        const img = wrap.querySelector('.c3-badge');
-        if (badge) { img.src = badge; img.style.display = ''; } else img.style.display = 'none';
-        wrap.querySelector('.c3-abbr').textContent = ($('teamAbbr').value || '').toUpperCase() || (currentTeam ? currentTeam.name : '');
     }
 
     // ------------------------------------------------------------------
@@ -1330,11 +1542,12 @@
     // ------------------------------------------------------------------
     // Constructor visual de condicionales
     // Genera exactamente la misma sintaxis que valida validateConditional():
-    //   acciones: SUB n n POS · SUB POS n POS (con IF INJURED|YELLOW|RED POS) · CHANGEPOS n POS · TACTIC x · CHANGEAGG n
-    //   condiciones: MIN op n · SCORE op n · SHOTS op n · YELLOW x · RED x · INJURED x   (op: =, >=, <=)
+    //   acciones: SUB n|POS n POS · CHANGEPOS n POS · TACTIC x · CHANGEAGG 1-20
+    //   condiciones (una o varias): MIN op 0-120 · SCORE op n · SHOTS op n · YELLOW|RED|INJURED n|POS|OPOS   (op: =, >=, <=)
     // ------------------------------------------------------------------
     const CE_POS = ['GK', 'DF', 'DM', 'MF', 'AM', 'FW'];
     const CE_TACT = ['A', 'C', 'D', 'E', 'L', 'N', 'P', 'T'];
+    const CE_OPOS = ['OGK', 'ODF', 'ODM', 'OMF', 'OAM', 'OFW'];
     const CE_OPS = { '=': 'igual a', '>=': 'al menos', '<=': 'como mucho' };
     const ceState = { action: 'SUB', posTouched: false };
     const ceItems = () => { const all = getOrderedPlayersWithNumbers(); return { all, starters: all.filter((o) => o.type === 'titular'), subs: all.filter((o) => o.type === 'suplente') }; };
@@ -1347,6 +1560,8 @@
     }
     function ceWho(v, verbo) {
         if (CE_POS.indexOf(v) >= 0) return 'un ' + POS_NAMES[v].toLowerCase() + ' (' + v + ')';
+        if (/^O(GK|DF|DM|MF|AM|FW)$/.test(v)) return 'un ' + POS_NAMES[v.slice(1)].toLowerCase() + ' rival (' + v + ')';
+        if (v === 'OPL') return 'un jugador rival (OPL)';
         return ceName(v);
     }
     function ceScoreText(op, n) {
@@ -1395,7 +1610,7 @@
         if (a === 'SUB') {
             off = ceVal('ce-off');
             const on = ceVal('ce-on'), pos = ceVal('ce-pos');
-            lineMode = CE_POS.indexOf(off) >= 0;
+            lineMode = false; // ESMS admite cualquier condición también cuando sale «cualquiera de una línea»
             if (!off) errs.push('Elige quién sale.');
             if (!on) errs.push('Elige quién entra.');
             if (!pos) errs.push('Elige la posición con la que entra.');
@@ -1448,16 +1663,16 @@
         let h = '';
         if (a === 'SUB') {
             h = '<div class="ce-grid"><label><span>Sale</span><select id="ce-off"><option value="">Elige quién sale…</option>' +
-                '<optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="O cualquiera de una línea">' + ceLineOpts() + '</optgroup></select></label>' +
+                '<optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="Suplentes (si ya han entrado)">' + ceOpts(it.subs) + '</optgroup><optgroup label="O cualquiera de una línea (el que peor esté jugando)">' + ceLineOpts() + '</optgroup></select></label>' +
                 '<label><span>Entra</span><select id="ce-on"><option value="">Elige quién entra…</option>' + ceOpts(it.subs) + '</select></label>' +
                 '<label><span>Posición al entrar</span><select id="ce-pos"><option value="">Elige posición…</option>' + CE_POS.map((p) => '<option value="' + p + '">' + p + ' · ' + POS_NAMES[p] + '</option>').join('') + '</select></label></div>';
         } else if (a === 'CHANGEPOS') {
             h = '<div class="ce-grid"><label><span>Jugador</span><select id="ce-cp"><option value="">Elige jugador…</option><optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="Suplentes">' + ceOpts(it.subs) + '</optgroup></select></label>' +
-                '<label><span>Nueva posición</span><select id="ce-cppos"><option value="">Elige posición…</option>' + CE_POS.map((p) => '<option value="' + p + '">' + p + ' · ' + POS_NAMES[p] + '</option>').join('') + '</select></label></div>';
+                '<label><span>Nueva posición</span><select id="ce-cppos"><option value="">Elige posición…</option>' + CE_POS.filter((p) => p !== 'GK').map((p) => '<option value="' + p + '">' + p + ' · ' + POS_NAMES[p] + '</option>').join('') + '</select></label></div>';
         } else if (a === 'TACTIC') {
             h = '<div class="ce-grid"><label><span>Nueva táctica</span><select id="ce-tac"><option value="">Elige táctica…</option>' + CE_TACT.map((t) => '<option value="' + t + '">' + t + ' (' + getTacticDescription(t) + ')</option>').join('') + '</select></label></div>';
         } else {
-            h = '<div class="ce-grid"><label class="ce-wide"><span>Nueva agresividad: <b id="ce-agg-out">10</b></span><input type="range" id="ce-agg" min="0" max="20" value="10"></label></div>';
+            h = '<div class="ce-grid"><label class="ce-wide"><span>Nueva agresividad: <b id="ce-agg-out">10</b></span><input type="range" id="ce-agg" min="1" max="20" value="10"></label></div>';
         }
         $('ceFields').innerHTML = h;
         ceState.posTouched = false;
@@ -1465,7 +1680,8 @@
     function ceCondsHTML() {
         const whoOpts = function () {
             const it = ceItems();
-            return '<option value="">Elige…</option><optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="Suplentes">' + ceOpts(it.subs) + '</optgroup><optgroup label="O cualquiera de una línea">' + ceLineOpts() + '</optgroup>';
+            return '<option value="">Elige…</option><optgroup label="Titulares">' + ceOpts(it.starters) + '</optgroup><optgroup label="Suplentes">' + ceOpts(it.subs) + '</optgroup><optgroup label="O cualquiera de una línea">' + ceLineOpts() + '</optgroup>' +
+                '<optgroup label="Del rival">' + CE_OPOS.map((p) => '<option value="' + p + '">Cualquier ' + p.slice(1) + ' rival (' + POS_NAMES[p.slice(1)].toLowerCase() + ')</option>').join('') + '</optgroup>';
         };
         const opSel = (id) => '<select id="' + id + '"><option value="=">igual a</option><option value="&gt;=">al menos</option><option value="&lt;=">como mucho</option></select>';
         const row = (k, icon, title, body) => '<div class="ce-cond" data-k="' + k + '"><label class="ce-chk"><input type="checkbox" id="ce-' + k + '-on"><span><i class="fas ' + icon + '"></i> ' + title + '</span></label><div class="ce-cbody">' + body + '</div></div>';
@@ -1601,7 +1817,7 @@
         btn.type = 'button';
         btn.id = 'openCondEditor';
         btn.className = 'ce-open-btn';
-        btn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Constructor visual';
+        btn.innerHTML = '<i class="fas fa-wand-magic-sparkles"></i> Modo visual';
         btn.title = 'Crea condicionales eligiendo opciones, sin escribir código';
         btn.onclick = ceOpen;
         mgmt.insertBefore(btn, mgmt.children[1] || null);

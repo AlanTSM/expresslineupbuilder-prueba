@@ -35,18 +35,17 @@ body.campo-on .lineup-dual { display: grid; grid-template-columns: minmax(0, 1fr
 body.campo-on .visual-field-container { padding: 0; background: none; margin-top: 0; }
 .transcripcion-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 @media (min-width: 1180px) {
-    body.campo-on .main-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+    body.campo-on .main-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); }
     body.campo-on .lineup-dual { grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); align-items: stretch; }
     body.campo-on .transcripcion-col .lineup-output { flex: 1 1 auto; min-height: 280px; }
-    /* El bloque derecho acompaña al usuario al hacer scroll; si es más alto que la pantalla, se desplaza por dentro */
-    body.campo-on .lineup-section { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; align-self: start;
-        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; align-content: start; }
-    body.campo-on .lineup-section > * { grid-column: 1 / -1; min-width: 0; }
-    body.campo-on .lineup-section > .team-info, body.campo-on .lineup-section > .pk-agg-section { display: contents; }
-    body.campo-on .lineup-section .abbr-section, body.campo-on .lineup-section .tactics-section,
-    body.campo-on .lineup-section .pk-section, body.campo-on .lineup-section .agg-section { grid-column: auto; margin: 0; }
-    body.campo-on .lineup-section .team-header, body.campo-on .lineup-section .restore-banner { margin-bottom: 0; }
-    body.campo-on .lineup-section .action-buttons { margin-top: 0; }
+    /* Controles del bloque derecho compactados en una fila */
+    body.campo-on .lineup-sticky { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; align-content: start; }
+    body.campo-on .lineup-sticky > * { grid-column: 1 / -1; min-width: 0; }
+    body.campo-on .lineup-sticky > .team-info, body.campo-on .lineup-sticky > .pk-agg-section { display: contents; }
+    body.campo-on .lineup-sticky .abbr-section, body.campo-on .lineup-sticky .tactics-section,
+    body.campo-on .lineup-sticky .pk-section, body.campo-on .lineup-sticky .agg-section { grid-column: auto; margin: 0; }
+    body.campo-on .lineup-sticky .team-header, body.campo-on .lineup-sticky .restore-banner { margin-bottom: 0; }
+    body.campo-on .lineup-sticky .action-buttons { margin-top: 0; }
 }
 
 /* ---- Panel de comprobación ---- */
@@ -518,4 +517,87 @@ textarea, pre, code, .elb-code, [class*="code"], #lineupOutput { font-variant-li
     #darkToggle { right: 10px; }
     #soundToggle { right: 52px; }
     body .container { padding-top: 48px; }
+}
+
+
+/* ===== Menos abarrotado ===== */
+/* Bloque derecho: la columna llega hasta abajo como la izquierda; su contenido acompaña al scroll sin barra interna.
+   Si cabe en pantalla se queda arriba; si es más alto, baja con la página y se fija al llegar a su final (top calculado en mejoras.js). */
+@media (min-width: 1025px) {
+    .main-content > .lineup-section { position: relative; top: auto; height: auto; max-height: none; overflow: visible; align-self: stretch; }
+    .lineup-sticky { position: sticky; top: var(--elb-sticky-top, 14px); }
+}
+@media (max-width: 1024px) { .lineup-sticky { position: static; } }
+
+/* Cabecera de «Seleccionar jugadores» */
+.players-section-header { display: block; margin-bottom: 16px; }
+.psh-row1 { display: flex; align-items: center; gap: 12px; }
+.psh-row1 h2 { margin: 0; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+.psh-row1 .info-icon { margin-left: 8px; }
+.psh-row1 .view-mode-icons { margin: 0 0 0 auto; }
+.psh-row2 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin-top: 12px; }
+.psh-row2 .filter-container { margin: 0 !important; gap: 8px; }
+.psh-row2 .filter-container label { margin-right: 8px; }
+button.psh-btn { padding: 8px 16px; font-size: 13px; }
+.psh-quick { margin-left: auto; font-size: 13px; }
+
+/* Jugadores: fotos al 80 % para dar más espacio al bloque derecho */
+@media (min-width: 1025px) {
+    .players-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+    .player-card:not(.compact) .player-image { width: 77px; height: 77px; }
+    .player-card.compact .player-image { width: 64px; height: 64px; }
+}
+
+/* Condicionales */
+.cond-section { margin-top: 26px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,.08); }
+.cond-title { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font: 800 13px Montserrat, sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #cbd5e1; }
+.cond-title i { color: var(--elb-green); }
+.cond-section .conditionals-management { margin-top: 0; gap: 10px; flex-wrap: wrap; }
+.cond-row2 { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.cond-row2 select { flex: 1 1 auto; min-width: 0; padding: 8px; }
+.cond-row2 button { flex: none; font-size: 12.5px; padding: 9px 16px; }
+button.sug-toggle, button.sug-toggle:hover, body.dark button.sug-toggle:hover { --b1: rgba(255,255,255,.06); --b2: rgba(255,255,255,.02); margin-left: 14px; color: #94a3b8; border: 1px dashed rgba(255,255,255,.28); opacity: .8; box-shadow: none; }
+button.sug-toggle:hover { opacity: 1; color: #e2e8f0; filter: none; }
+button.sug-toggle.on, button.sug-toggle.on:hover, body.dark button.sug-toggle.on:hover { --b1: #f59e0b; --b2: #b45309; color: #fff; border: 1px solid #fbbf24; opacity: 1; box-shadow: 0 0 0 1px rgba(251,191,36,.35), 0 0 16px rgba(251,191,36,.35); }
+button.sug-toggle i { transition: transform .2s; }
+button.sug-toggle.on i { color: #fef3c7; transform: scale(1.12); }
+@media (max-width: 768px) {
+    .cond-section .conditionals-management { flex-direction: row; }
+    button.sug-toggle { margin-left: 0; }
+    .psh-quick { margin-left: 0; }
+}
+
+/* Abreviación oficial (plantilla de la base de datos): solo lectura */
+#teamAbbr.abbr-oficial { cursor: default; border-style: dashed; background: rgba(255,255,255,.03); color: #e2e8f0; }
+#teamAbbr.abbr-oficial:focus { box-shadow: none; border-color: rgba(255,255,255,.25); }
+
+/* Cabecera del campo: Formación y Táctica con todo el ancho */
+.campo3d-head .c3-chip { flex: 1 1 0; min-width: 0; }
+.campo3d-head .c3-chip strong { overflow: hidden; text-overflow: ellipsis; display: block; }
+
+/* Banquillo: fichas algo más juntas para que quepan en una línea */
+.c3-banq-fichas { gap: 6px 0; flex-wrap: nowrap; }
+.ficha.banca { width: calc(var(--f) * 1.62); }
+.cond-section .conditionals-management { gap: 6px; }
+.cond-section .conditionals-management button { padding: 8px 10px; font-size: 12px; gap: 6px; white-space: nowrap; }
+.cond-section .conditionals-management button.sug-toggle { margin-left: 8px; }
+@media (min-width: 1025px) and (max-width: 1365px) { .cond-section .conditionals-management button i { display: none; } }
+
+/* Bloque derecho un poco más compacto en vertical para que, fijado por abajo, el campo quepa entero en portátiles */
+@media (min-width: 1025px) {
+    .c3-banquillo { margin-top: 8px; padding: 8px 8px 10px; }
+    .c3-banq-label { margin-bottom: 6px; }
+    .c3-ayuda { margin: 6px 0 2px; }
+    .campo3d-wrap .btn-screenshot-vis { margin-top: 6px; }
+    .campo3d-head { margin-bottom: 8px; }
+}
+
+/* Desplegable de táctica: opciones en una línea, sin salirse por la derecha */
+#tactics-dropdown .dropdown-content { left: auto; right: 0; min-width: max(100%, 170px); white-space: nowrap; }
+@media (max-width: 640px) {
+    .psh-row1 { gap: 8px; }
+    .psh-row1 h2 { font-size: 14px; letter-spacing: .03em; }
+    .psh-row1 .info-icon { margin-left: 6px; }
+    .psh-row1 .view-mode-icons { gap: 6px; }
+    .psh-row1 .view-mode-icons i { width: 28px; height: 28px; }
 }

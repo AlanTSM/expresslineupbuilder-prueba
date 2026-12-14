@@ -390,7 +390,7 @@
             border: 2px solid var(--process);
         }
     </style>
-    <link rel="stylesheet" href="mejoras.css?v=5" />
+    <link rel="stylesheet" href="mejoras.css?v=6" />
 </head>
 <body>
     <button title="Cambiar tema" id="darkToggle">
@@ -443,48 +443,49 @@
         <div class="main-content" id="mainContent" style="display: none;">
             <div class="players-section">
                 <div class="players-section-header">
-                    <div class="header-left">
-                        <h2>
-                            Seleccionar jugadores<span class="info-icon" onclick="showTutorial()"><i class="fas fa-info-circle"></i></span>
-                        </h2>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 10px;">
+                    <div class="psh-row1">
+                        <h2>Seleccionar jugadores<span class="info-icon" onclick="showTutorial()"><i class="fas fa-info-circle"></i></span></h2>
                         <div class="view-mode-icons">
                             <i class="fas fa-plus" onclick="toggleViewMode(false)" title="Vista normal"></i>
                             <i class="fas fa-minus" onclick="toggleViewMode(true)" title="Vista compacta"></i>
                         </div>
-                        <button style="padding: 10px 20px; font-size: 13px;" onclick="openSquadViewer()"><i class="fas fa-table"></i> Ver plantilla </button>
+                    </div>
+                    <div class="psh-row2">
+                        <button class="psh-btn" onclick="openSquadViewer()"><i class="fas fa-table"></i> Ver plantilla</button>
                         <div class="filter-container">
                             <input type="checkbox" id="filterFit" onchange="displayPlayers()" />
                             <label for="filterFit">Filtrar Fit < 90</label>
                             <input type="checkbox" id="highlightLessPlayed" onchange="displayPlayers()" />
                             <label for="highlightLessPlayed">Resaltar suplentes</label>
                         </div>
+                        <a onclick="openQuickLineupModal()" class="import-squad-link psh-quick" style="cursor: pointer;"><i class="fas fa-magic"></i> Alineación rápida</a>
                     </div>
                 </div>
                 <div id="playersContainer">
                 </div>
-                <!-- Sección de gestión de condicionales movida aquí -->
-                <div class="conditionals-management">
-                    <button class="green" onclick="openConditionalsPopup()">
-                        <i class="fas fa-plus"></i> Añadir condicionales 
-                    </button>
-                    <button onclick="importConditionals()">
-                        <i class="fas fa-file-import"></i> Importar condicionales 
-                    </button>
-                    <select id="conditionalToDelete">
-                        <option selected="" disabled="" value="">Seleccionar condicional</option>
-                    </select>
-                    <button class="red" onclick="deleteConditional()">
-                        Eliminar
-                    </button>
-                </div>
-                <div class="filter-container">
-                    <input onchange="toggleSuggestedSubs()" type="checkbox" id="suggested-subs" />
-                    <label for="suggested-subs">Sustituciones sugeridas</label>
-                    <input onchange="toggleSuggestedConds()" type="checkbox" id="suggested-conds" />
-                    <label for="suggested-conds">Condicionales sugeridos</label>
-                    <a onclick="openQuickLineupModal()" class="import-squad-link" style="cursor: pointer;"><i class="fas fa-magic"></i> Alineación rápida</a>
+                <!-- Condicionales -->
+                <div class="cond-section">
+                    <h3 class="cond-title"><i class="fas fa-code-branch"></i> Condicionales</h3>
+                    <div class="conditionals-management">
+                        <button class="green" id="btnModoSimple" onclick="openConditionalsPopup()" title="Añadir un condicional con desplegables">
+                            <i class="fas fa-plus"></i> Modo simple
+                        </button>
+                        <button id="btnImportCond" onclick="importConditionals()" title="Importar condicionales desde un archivo .txt">
+                            <i class="fas fa-file-import"></i> Importar
+                        </button>
+                        <button type="button" id="btnSugeridos" class="sug-toggle" aria-pressed="false" title="Añadir o quitar sustituciones y condicionales sugeridos">
+                            <i class="fas fa-lightbulb"></i> Sugeridos
+                        </button>
+                    </div>
+                    <div class="cond-row2">
+                        <select id="conditionalToDelete">
+                            <option selected="" disabled="" value="">Seleccionar condicional</option>
+                        </select>
+                        <button class="red" onclick="deleteConditional()">
+                            Eliminar
+                        </button>
+                    </div>
+                    <div hidden><input type="checkbox" id="suggested-subs" /><input type="checkbox" id="suggested-conds" /></div>
                 </div>
             </div>
             <div class="lineup-section">
@@ -501,14 +502,14 @@
                                 Seleccionar
                             </button>
                             <div class="dropdown-content">
-                                <a onclick="selectTactic('A')">A (Atacante)</a>
-                                <a onclick="selectTactic('C')">C (Contragolpe)</a>
-                                <a onclick="selectTactic('D')">D (Defensiva)</a>
-                                <a onclick="selectTactic('E')">E (Europea)</a>
-                                <a onclick="selectTactic('L')">L (Balones largos)</a>
-                                <a onclick="selectTactic('N')">N (Equilibrada)</a>
-                                <a onclick="selectTactic('P')">P (Pases cortos)</a>
-                                <a onclick="selectTactic('T')">T (Temeraria)</a>
+                                <a onclick="selectTactic('A')">A · Atacante</a>
+                                <a onclick="selectTactic('C')">C · Contragolpe</a>
+                                <a onclick="selectTactic('D')">D · Defensiva</a>
+                                <a onclick="selectTactic('E')">E · Europea</a>
+                                <a onclick="selectTactic('L')">L · Balones largos</a>
+                                <a onclick="selectTactic('N')">N · Equilibrada</a>
+                                <a onclick="selectTactic('P')">P · Pases cortos</a>
+                                <a onclick="selectTactic('T')">T · Temeraria</a>
                             </div>
                         </div>
                     </div>
@@ -518,7 +519,7 @@
                         <label>Penaltis:</label>
                         <div id="pkTaker-dropdown" class="custom-dropdown">
                             <button id="pkTaker-btn" class="dropbtn">
-                                Seleccionar lanzador
+                                Sel. lanzador
                             </button>
                             <div id="pkTaker-content" class="dropdown-content">
                             </div>
@@ -530,13 +531,8 @@
                         <div class="agg-value" id="aggValue">0</div>
                     </div>
                 </div>
-                <div style="margin-top: 15px;">
-                    <div style="font-size: 14px; color: var(--text-secondary); margin-bottom: 5px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px;">
-                        <span>Jugadores seleccionados: <span id="selectedCount">0</span>/16</span>
-                        <a onclick="document.getElementById('loadLineupFile').click()" class="import-squad-link" style="cursor: pointer;">Cargar alineación guardada</a>
-                        <input type="file" id="loadLineupFile" accept=".txt" style="display: none" onchange="loadLineupFromFile(this.files[0])" />
-                    </div>
-                </div>
+                <span id="selectedCount" hidden>0</span>
+                <input type="file" id="loadLineupFile" accept=".txt" style="display: none" onchange="loadLineupFromFile(this.files[0]); this.value = ''" />
                 <textarea id="lineupOutput" class="lineup-output" readonly=""></textarea>
                 <div id="visualFieldContainer" class="visual-field-container"></div>
                 <div class="action-buttons">
@@ -545,9 +541,6 @@
                     </button>
                     <button class="icon-button" onclick="downloadLineup()" title="Descargar alineación">
                         <img src="https://2img.net/i.imgur.com/PsdweS7.png" />
-                    </button>
-                    <button class="red" onclick="clearSelection()">
-                        Eliminar todo
                     </button>
                     <button id="toggleVisualBtn" class="green" onclick="toggleVisualMode()">
                         Ver campo
@@ -1968,7 +1961,7 @@
             starters.forEach((item, idx) => { if (item.player) { const a = document.createElement('a'); a.textContent = formatPlayerName(item.player.name); a.onclick = () => selectPKTaker(item.player.name); a.addEventListener('mouseenter', () => hoverSound.play().catch(e => console.log('Error playing sound:', e))); content.appendChild(a); } });
             const currentPlayer = players.find(p => p.name === currentValue);
             if (currentPlayer && starters.some(s => s.player && s.player.name === currentValue)) { btn.textContent = formatPlayerName(currentValue); btn.dataset.value = currentValue; }
-            else { btn.textContent = 'Seleccionar lanzador'; btn.dataset.value = ''; }
+            else { btn.textContent = 'Sel. lanzador'; btn.dataset.value = ''; }
         }
 
         function selectPKTaker(value) { const btn = document.getElementById('pkTaker-btn'); btn.textContent = formatPlayerName(value); btn.dataset.value = value; updateLineup(); removeInvalid(btn); selectSound.play().catch(e => console.log('Error playing sound:', e)); const dropdown = document.getElementById('pkTaker-dropdown'); dropdown.classList.remove('active'); setTimeout(() => { const fakeEvent = new MouseEvent('click', { clientX: btn.getBoundingClientRect().left + btn.offsetWidth + 10, clientY: btn.getBoundingClientRect().top + btn.offsetHeight/2, bubbles: true }); document.dispatchEvent(fakeEvent); }, 10); }
@@ -2444,7 +2437,7 @@
         const pkTakerDropdown=document.getElementById('pkTaker-dropdown'); const pkTakerBtn=document.getElementById('pkTaker-btn'); pkTakerBtn.dataset.value='';
         [tacticsDropdown,pkTakerDropdown].forEach(dropdown=>{ const btn=dropdown.querySelector('.dropbtn'); btn.addEventListener('click',()=>{ dropdown.classList.toggle('active'); }); });
         document.addEventListener('click',(event)=>{ if(!tacticsDropdown.contains(event.target)) tacticsDropdown.classList.remove('active'); if(!pkTakerDropdown.contains(event.target)) pkTakerDropdown.classList.remove('active'); });
-        function selectTactic(value){ const btn=document.getElementById('tactics-btn'); btn.textContent=value+' ('+getTacticDescription(value)+')'; btn.dataset.value=value; updateLineup(); removeInvalid(btn); selectSound.play().catch(e=>console.log('Error playing sound:', e)); document.getElementById('tactics-dropdown').classList.remove('active'); }
+        function selectTactic(value){ const btn=document.getElementById('tactics-btn'); btn.textContent=value; btn.title=getTacticDescription(value); btn.dataset.value=value; updateLineup(); removeInvalid(btn); selectSound.play().catch(e=>console.log('Error playing sound:', e)); document.getElementById('tactics-dropdown').classList.remove('active'); }
         function getTacticDescription(value){ const descriptions={'A':'Atacante','C':'Contragolpe','D':'Defensiva','E':'Europea','L':'Balones largos','N':'Equilibrada','P':'Pases cortos','T':'Temeraria'}; return descriptions[value]||''; }
         function toggleViewMode(compact){ isCompactView=compact; displayPlayers(); }
 
@@ -2620,6 +2613,6 @@
         window.openSquadModal = openSquadModal;
     </script>
     <script src="sonidos.js?v=1"></script>
-    <script src="mejoras.js?v=3"></script>
+    <script src="mejoras.js?v=4"></script>
 </body>
 </html>
