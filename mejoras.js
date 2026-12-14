@@ -116,7 +116,8 @@
             '<div class="th-info"><div id="teamHeaderName" class="th-name"></div>' +
             '<div class="th-meta"><span id="teamHeaderDate"></span>' +
             '<button type="button" class="th-link" id="btnCargar" title="Cargar una alineación guardada (.txt)"><i class="fas fa-folder-open"></i> Cargar</button>' +
-            '<button type="button" class="th-link" id="btnEmpezar" title="Borra la alineación guardada de este equipo"><i class="fas fa-eraser"></i> Empezar de nuevo</button></div></div>';
+            '<button type="button" class="th-link" id="btnEmpezar" title="Borra la alineación guardada de este equipo"><i class="fas fa-eraser"></i> Empezar de nuevo</button>' +
+            '<button type="button" class="th-link" id="btnRapida" title="Genera una alineación automática (ajustable después)"><i class="fas fa-magic"></i> Alineación rápida</button></div></div>';
         lineup.insertBefore(header, lineup.firstChild);
         const banner = document.createElement('div');
         banner.id = 'restoreBanner';
@@ -167,6 +168,7 @@
         window.addEventListener('resize', updateStickyTop);
         if (window.ResizeObserver) new ResizeObserver(updateStickyTop).observe(inner);
         $('btnEmpezar').onclick = empezarDeNuevo;
+        $('btnRapida').onclick = () => { snd('clic'); openQuickLineupModal(); };
         $('teamAbbr').addEventListener('input', () => { renderValidation(); saveState(); updateHead(); });
         document.addEventListener('keydown', (e) => {
             if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
@@ -325,7 +327,7 @@
         $('teamHeaderName').textContent = name;
         let meta = '';
         if (currentTeam && currentTeam.mundial) meta = 'Mundial 2026';
-        else if (currentTeam && h85Cache && h85Cache.date) meta = 'Plantilla actualizada el ' + h85Cache.date;
+        else if (currentTeam && h85Cache && h85Cache.date) meta = 'Actualizada el ' + h85Cache.date;
         else meta = 'Plantilla pegada a mano';
         $('teamHeaderDate').textContent = meta;
         // Con plantilla de la base de datos solo vale la abreviación oficial; con plantilla importada se puede escribir
@@ -687,22 +689,164 @@
         const rp = $('reposition-position');
         if (rp) Array.from(rp.options).forEach((o) => { if (o.value === 'GK') o.remove(); });
     }
+    // ------------------------------------------------------------------
+    // «Sugeridos» adaptados a la plantilla y a la alineación elegida (con algo de azar en cada pulsación).
+    // Todo se comprueba con condCheck (el mismo validador que la importación) y se limita a 4–6 líneas.
+    // ------------------------------------------------------------------
+    const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+    const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+    function wpick(items, weight) {
+        if (!items.length) return null;
+        const w = items.map((x) => Math.max(0.01, weight(x)));
+        let r = Math.random() * w.reduce((a, b) => a + b, 0);
+        for (let i = 0; i < items.length; i++) { r -= w[i]; if (r <= 0) return items[i]; }
+        return items[items.length - 1];
+    }
+    const FAMILY = { GK: 'GK', DF: 'DF', DM: 'MF', MF: 'MF', AM: 'MF', FW: 'FW' };
+    // Calidad de un jugador en una posición (atributos de la base de datos: portería, entradas, pases, tiros)
+    function rateAt(p, pos) {
+        const v = { GK: p.st, DF: p.tk, DM: (p.tk + p.ps) / 2, MF: p.ps, AM: (p.ps + p.sh) / 2, FW: p.sh }[pos];
+        return isFinite(v) ? v : 0;
+    }
+    function smartSuggestions() {
+        const all = getOrderedPlayersWithNumbers();
+        const st = all.filter((o) => o.type === 'titular'), bn = all.filter((o) => o.type === 'suplente');
+        if (st.length < 11 || bn.length < 5) return null;
+        const tactic = $('tactics-btn').dataset.value || '';
+        const aggBase = parseInt($('aggSlider').value, 10) || 10;
+        const field = st.filter((o) => o.position !== 'GK');
+        const benchOut = bn.filter((o) => o.position !== 'GK');
+        const usedOut = new Set(), usedIn = new Set();
+        const fitOf = (o) => (isFinite(o.player.fit) ? o.player.fit : 100);
+        const hasLine = (pos) => st.some((o) => o.position === pos);
+        const cntLine = (pos) => st.filter((o) => o.position === pos).length;
+        const bestBench = (pos, famOnly) => {
+            const c = benchOut.filter((b) => !usedIn.has(b.number) && (!famOnly || FAMILY[b.position] === FAMILY[pos]));
+            if (!c.length) return null;
+            const sc = (b) => rateAt(b.player, pos) + 0.15 * fitOf(b);
+            c.sort((a, b) => sc(b) - sc(a));
+            return Math.random() < 0.25 && c.length > 1 ? c[1] : c[0];
+        };
+        const subs = [], conds = [];
+        const info = [];
+        const addSub = (line, why) => { subs.push({ line, why }); };
+        // 1) Cansancio: un titular con poco fit sale por el mejor suplente de su línea hacia el 60–76'
+        const fatigue = () => {
+            const cand = field.filter((o) => !usedOut.has(o.number));
+            const worst = cand.slice().sort((a, b) => fitOf(a) - fitOf(b))[0];
+            // quien está claramente cansado (fit ≤ 80) sale casi siempre; si no, sorteo ponderado por cansancio
+            const s = worst && fitOf(worst) <= 80 && Math.random() < 0.85 ? worst : wpick(cand, (o) => Math.pow(100 - fitOf(o) + 3, 1.6));
+            if (!s) return null;
+            const b = bestBench(s.position, true) || bestBench(s.position, false);
+            if (!b) return null;
+            const tired = 100 - fitOf(s);
+            const m = Math.min(76, Math.max(58, Math.round(74 - tired * 0.8) + rnd(-3, 3)));
+            usedOut.add(s.number); usedIn.add(b.number);
+            return { line: 'SUB ' + s.number + ' ' + b.number + ' ' + s.position + ' IF MIN = ' + m, why: 'relevo por cansancio' };
+        };
+        // 2) Según marcador: pierdes → delantero fresco por el peor de la medular/defensa; ganas → defensa por un atacante
+        const situational = () => {
+            if (Math.random() < 0.5) {
+                const b = benchOut.filter((x) => !usedIn.has(x.number) && (x.position === 'FW' || x.position === 'AM'))
+                    .sort((a, c) => rateAt(c.player, 'FW') - rateAt(a.player, 'FW'))[0];
+                const lines = ['MF', 'DM'].filter(hasLine).concat(cntLine('DF') >= 4 ? ['DF'] : []);
+                if (!b || !lines.length) return null;
+                usedIn.add(b.number);
+                return { line: 'SUB ' + pickOne(lines) + ' ' + b.number + ' ' + (b.position === 'AM' ? 'AM' : 'FW') + ' IF MIN >= ' + rnd(64, 78) + ' SCORE <= -1', why: 'perdiendo, refuerzo ofensivo' };
+            }
+            const b = benchOut.filter((x) => !usedIn.has(x.number) && (x.position === 'DF' || x.position === 'DM'))
+                .sort((a, c) => rateAt(c.player, 'DF') - rateAt(a.player, 'DF'))[0];
+            const lines = ['FW', 'AM'].filter((p) => hasLine(p) && cntLine(p) >= (p === 'FW' ? 2 : 1));
+            if (!b || !lines.length) return null;
+            usedIn.add(b.number);
+            return { line: 'SUB ' + pickOne(lines) + ' ' + b.number + ' ' + (b.position === 'DM' ? 'DM' : 'DF') + ' IF MIN >= ' + rnd(74, 86) + ' SCORE >= 1', why: 'ganando, cierre defensivo' };
+        };
+        const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+        // 3) Cobertura de lesión: entra el mejor suplente natural de esa línea
+        const injury = () => {
+            const b = benchOut.filter((x) => !usedIn.has(x.number) && hasLine(x.position)).sort((a, c) => rateAt(c.player, c.position) - rateAt(a.player, a.position))[0];
+            if (!b) return null;
+            usedIn.add(b.number);
+            return { line: 'SUB ' + b.position + ' ' + b.number + ' ' + b.position + ' IF INJURED ' + b.position, why: 'cobertura de lesión' };
+        };
+        // Tácticas (exclusivas por marcador: ESMS no cambia de táctica si dos reglas se cumplen a la vez)
+        const tacticLose = () => {
+            if (tactic === 'T') return null;
+            const t = tactic === 'A' ? 'T' : 'A';
+            if (t === 'A' && Math.random() < 0.3) return [{ line: 'TACTIC A IF MIN >= ' + rnd(58, 70) + ' SCORE = -1', why: 'perdiendo por 1' }, { line: 'TACTIC T IF MIN >= ' + rnd(66, 80) + ' SCORE <= -2', why: 'perdiendo por 2 o más' }];
+            return [{ line: 'TACTIC ' + t + ' IF MIN >= ' + rnd(58, 74) + ' SCORE <= -1', why: 'perdiendo, más ataque' }];
+        };
+        const tacticWin = () => {
+            const t = tactic === 'D' ? null : (tactic === 'C' || Math.random() < 0.65 ? 'D' : 'C');
+            if (!t) return null;
+            return [{ line: 'TACTIC ' + t + ' IF MIN >= ' + rnd(68, 82) + ' SCORE >= 1', why: 'ganando, proteger la ventaja' }];
+        };
+        const tacticRed = () => {
+            if (tactic === 'D') return null;
+            const pos = pickOne(['DF', 'MF', 'FW'].filter(hasLine));
+            return pos ? [{ line: 'TACTIC D IF RED ' + pos + ' SCORE = 0', why: 'expulsión propia con empate' }] : null;
+        };
+        const aggLine = () => {
+            if (Math.random() < 0.5) return { line: 'CHANGEAGG ' + Math.min(20, aggBase + rnd(3, 6)) + ' IF MIN >= ' + rnd(60, 76) + ' SCORE <= -1', why: 'perdiendo, más intensidad' };
+            return { line: 'CHANGEAGG ' + Math.max(1, aggBase - rnd(3, 6)) + ' IF MIN >= ' + rnd(70, 84) + ' SCORE >= 1', why: 'ganando, menos riesgo de tarjetas' };
+        };
+        const posLine = () => {
+            const free = (pos) => field.filter((o) => o.position === pos);
+            if (Math.random() < 0.5) {
+                const c = free('MF').concat(free('DM')).sort((a, b) => rateAt(b.player, 'AM') - rateAt(a.player, 'AM'))[0];
+                if (c) return { line: 'CHANGEPOS ' + c.number + ' AM IF MIN >= ' + rnd(60, 76) + ' SCORE <= -1', why: 'perdiendo, un centrocampista sube a mediapunta' };
+            }
+            const c = free('MF').concat(free('AM')).sort((a, b) => rateAt(b.player, 'DM') - rateAt(a.player, 'DM'))[0];
+            if (c) return { line: 'CHANGEPOS ' + c.number + ' DM IF MIN >= ' + rnd(70, 84) + ' SCORE >= 1', why: 'ganando, un centrocampista baja a pivote' };
+            return null;
+        };
+        // Montaje: imprescindibles + opcionales al azar, hasta 4–6 líneas (máx. 3 sustituciones)
+        const cap = rnd(4, 6);
+        const out = [];
+        const add = (x) => { (Array.isArray(x) ? x : x ? [x] : []).forEach((y) => { if (out.length < cap) out.push(y); }); };
+        const nSubs = () => out.filter((x) => x.line.startsWith('SUB')).length;
+        add(fatigue());
+        add(tacticLose());
+        add(tacticWin());
+        const opts = shuffle([
+            () => (nSubs() < 3 ? situational() : null),
+            () => (nSubs() < 3 && Math.random() < 0.8 ? fatigue() : null),
+            () => aggLine(),
+            () => posLine(),
+            () => (nSubs() < 3 && Math.random() < 0.5 ? injury() : null),
+            () => (Math.random() < 0.4 ? tacticRed() : null)
+        ]);
+        opts.forEach((f) => { if (out.length < cap) add(f()); });
+        // Validación con el mismo comprobador de ESMS y sin repetidos
+        const seen = new Set();
+        const valid = out.filter((x) => { if (seen.has(x.line) || !condCheck(x.line).ok) return false; seen.add(x.line); return true; }).slice(0, 6);
+        const minOf = (l) => { const m = /MIN (?:=|>=) (\d+)/.exec(l); return m ? +m[1] : 999; };
+        const sub = valid.filter((x) => x.line.startsWith('SUB')).sort((a, b) => minOf(a.line) - minOf(b.line));
+        const rest = valid.filter((x) => !x.line.startsWith('SUB'));
+        return { subs: sub.map((x) => x.line), conds: rest.map((x) => x.line), why: sub.concat(rest) };
+    }
+    window.elbSmartSuggest = smartSuggestions;
     // Botón «Sugeridos»: añade y quita las sustituciones y condicionales sugeridos (solo los suyos)
     const toggleSugeridos = track(function () {
         const on = suggestedSubs.length + suggestedConds.length > 0;
         if (on) { suggestedSubs = []; suggestedConds = []; }
         else {
-            suggestedSubs = generateSuggestedSubs();
-            let sc = generateSuggestedConds($('tactics-btn').dataset.value || '');
-            const firstAgg = sc.findIndex((c) => /^CHANGEAGG/.test(c));
-            sc = sc.filter((c, k) => !/^CHANGEAGG/.test(c) || k === firstAgg); // ESMS solo usaría el último CHANGEAGG
-            suggestedConds = sc;
+            const sm = smartSuggestions();
+            if (sm && sm.subs.length + sm.conds.length) { suggestedSubs = sm.subs; suggestedConds = sm.conds; }
+            else {
+                // Alineación incompleta: sugerencias genéricas (con numeración de una alineación completa)
+                suggestedSubs = generateSuggestedSubs();
+                let sc = generateSuggestedConds($('tactics-btn').dataset.value || '');
+                const firstAgg = sc.findIndex((c) => /^CHANGEAGG/.test(c));
+                sc = sc.filter((c, k) => !/^CHANGEAGG/.test(c) || k === firstAgg); // ESMS solo usaría el último CHANGEAGG
+                suggestedConds = sc;
+            }
         }
         updateLineup();
         updateConditionalsDeleteSelect();
         if (typeof updateCurrentConditionals === 'function') updateCurrentConditionals();
         snd(on ? 'quitar' : 'anadir');
-        toast(on ? 'Sugeridos quitados' : 'Sugeridos añadidos ✓', on ? '' : 'ok');
+        toast(on ? 'Sugeridos quitados' : 'Sugeridos añadidos (' + (suggestedSubs.length + suggestedConds.length) + ') ✓', on ? '' : 'ok');
     });
     window.elbToggleSugeridos = toggleSugeridos;
     function paintSugeridos() {
@@ -712,16 +856,92 @@
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    // Bloque derecho: si cabe en pantalla se queda arriba; si no, baja con la página y se fija al llegar a su final
-    function updateStickyTop() {
+    // Bloque derecho: siempre anclado por arriba (top 14). Si es más alto que la pantalla se compacta (menos espacios y
+    // campo más pequeño) para que quepa entero y no haya barra interna; solo si ni así cabe, deja de ser fijo y baja con la página.
+    let fitRaf = 0;
+    function doFit() {
         const el = $('lineupSticky');
         if (!el) return;
-        const h = el.offsetHeight, vh = window.innerHeight;
-        const top = h + 28 <= vh ? 14 : vh - h - 14;
-        el.style.setProperty('--elb-sticky-top', top + 'px');
+        el.classList.remove('elb-compact', 'elb-nosticky');
+        el.style.removeProperty('--elb-pitch-w');
+        if (!window.matchMedia('(min-width: 1025px)').matches) return;
+        const avail = window.innerHeight - 28;
+        if (el.offsetHeight <= avail) return;
+        el.classList.add('elb-compact');
+        let h = el.offsetHeight;
+        const pitch = el.querySelector('.campo3d');
+        const wrap = el.querySelector('.campo3d-wrap');
+        if (h > avail && pitch && wrap && pitch.offsetParent) {
+            const pad = wrap.offsetWidth - pitch.offsetWidth;
+            for (let i = 0; i < 5 && h > avail; i++) {
+                const ph = pitch.offsetHeight, pw = pitch.offsetWidth;
+                const nw = Math.max(Math.round((ph - (h - avail) - 2) * 100 / 118), 215);
+                if (nw >= pw) break;
+                el.style.setProperty('--elb-pitch-w', (nw + pad) + 'px');
+                h = el.offsetHeight;
+            }
+        }
+        if (h > avail + 1) el.classList.add('elb-nosticky');
+    }
+    function updateStickyTop() {
+        cancelAnimationFrame(fitRaf);
+        fitRaf = requestAnimationFrame(doFit);
     }
     window.elbUpdateStickyTop = updateStickyTop;
+    window.elbFitNow = doFit;
 
+    // Panel «Condicionales actuales» del modo simple: flotante, se arrastra con ratón y táctil sin salirse del popup
+    (function () {
+        const panel = $('current-conditionals');
+        const pop = $('conditionals-popup');
+        if (!panel || !pop) return;
+        const h4 = panel.querySelector('h4');
+        const grip = document.createElement('i');
+        grip.className = 'fas fa-grip-vertical cc-grip';
+        grip.setAttribute('aria-hidden', 'true');
+        h4.insertBefore(grip, h4.firstChild);
+        h4.title = 'Arrastra para mover este panel';
+        const clampPos = (l, t) => {
+            const maxL = Math.max(0, pop.clientWidth - panel.offsetWidth);
+            const maxT = Math.max(0, pop.scrollHeight - panel.offsetHeight);
+            return [Math.min(Math.max(0, l), maxL), Math.min(Math.max(0, t), maxT)];
+        };
+        const place = (l, t) => {
+            const p = clampPos(l, t);
+            panel.style.right = 'auto';
+            panel.style.left = p[0] + 'px';
+            panel.style.top = p[1] + 'px';
+        };
+        let st = null, moved = false;
+        h4.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            st = { id: e.pointerId, x: e.clientX, y: e.clientY, l: panel.offsetLeft, t: panel.offsetTop, scroll: pop.scrollTop };
+            moved = false;
+            try { h4.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
+        });
+        h4.addEventListener('pointermove', (e) => {
+            if (!st || e.pointerId !== st.id) return;
+            const dx = e.clientX - st.x, dy = e.clientY - st.y;
+            if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+            moved = true;
+            panel.classList.add('arrastrando');
+            e.preventDefault();
+            place(st.l + dx, st.t + dy + (pop.scrollTop - st.scroll));
+        });
+        const end = (e) => {
+            if (!st || (e && e.pointerId !== st.id)) return;
+            try { h4.releasePointerCapture(st.id); } catch (err) { /* nada */ }
+            st = null;
+            panel.classList.remove('arrastrando');
+        };
+        h4.addEventListener('pointerup', end);
+        h4.addEventListener('pointercancel', end);
+        // Un arrastre no debe plegar/desplegar la lista (el clic original del título)
+        h4.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; } }, true);
+        const reclamp = () => { if (panel.style.left) place(panel.offsetLeft, panel.offsetTop); };
+        window.addEventListener('resize', reclamp);
+        new MutationObserver(reclamp).observe(pop, { attributes: true, attributeFilter: ['style'] });
+    })();
     const prevParseLineup = window.parseAndLoadLineup;
     window.parseAndLoadLineup = track(function (content) {
         prevParseLineup(content);
@@ -1733,6 +1953,14 @@
         updateConditionalsDeleteSelect();
         if (typeof updateCurrentConditionals === 'function') updateCurrentConditionals();
     });
+    // Tras añadir, el constructor vuelve a sus valores por defecto (como el modo simple); se mantiene el tipo de acción elegido
+    function ceReset() {
+        $('ceConds').innerHTML = ceCondsHTML();
+        ceRenderFields();
+        ceUpdate();
+        const f = $('ceFields').querySelector('select,input');
+        if (f && !('ontouchstart' in window)) f.focus();
+    }
     function ceOpen() {
         $('ceConds').innerHTML = ceCondsHTML();
         ceRenderFields();
@@ -1808,6 +2036,7 @@
             ceAddLine(b.line);
             snd('anadir');
             ceRenderList();
+            ceReset();
             toast('Condicional añadido ✓', 'ok');
         };
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('ceOverlay').hidden) ceClose(); });

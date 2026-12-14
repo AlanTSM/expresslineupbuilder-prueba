@@ -34,9 +34,9 @@ body.dark button.th-link:hover { background: none; }
 body.campo-on .lineup-dual { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 body.campo-on .visual-field-container { padding: 0; background: none; margin-top: 0; }
 .transcripcion-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-@media (min-width: 1180px) {
-    body.campo-on .main-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); }
-    body.campo-on .lineup-dual { grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); align-items: stretch; }
+@media (min-width: 1025px) {
+    body.campo-on .main-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+    body.campo-on .lineup-dual { grid-template-columns: minmax(0, var(--elb-pitch-w, 1.55fr)) minmax(190px, 1fr); align-items: stretch; }
     body.campo-on .transcripcion-col .lineup-output { flex: 1 1 auto; min-height: 280px; }
     /* Controles del bloque derecho compactados en una fila */
     body.campo-on .lineup-sticky { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; align-content: start; }
@@ -47,6 +47,7 @@ body.campo-on .visual-field-container { padding: 0; background: none; margin-top
     body.campo-on .lineup-sticky .team-header, body.campo-on .lineup-sticky .restore-banner { margin-bottom: 0; }
     body.campo-on .lineup-sticky .action-buttons { margin-top: 0; }
 }
+@media (min-width: 1180px) { body.campo-on .main-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); } }
 
 /* ---- Panel de comprobación ---- */
 .validation-panel { border-radius: 10px; padding: 10px 12px; font-size: 13px; background: rgba(255, 193, 7, .08); border: 1px solid rgba(255, 193, 7, .45); color: var(--text-primary); }
@@ -525,7 +526,8 @@ textarea, pre, code, .elb-code, [class*="code"], #lineupOutput { font-variant-li
    Si cabe en pantalla se queda arriba; si es más alto, baja con la página y se fija al llegar a su final (top calculado en mejoras.js). */
 @media (min-width: 1025px) {
     .main-content > .lineup-section { position: relative; top: auto; height: auto; max-height: none; overflow: visible; align-self: stretch; }
-    .lineup-sticky { position: sticky; top: var(--elb-sticky-top, 14px); }
+    .lineup-sticky { position: sticky; top: 14px; }
+    .lineup-sticky.elb-nosticky { position: relative; top: auto; }
 }
 @media (max-width: 1024px) { .lineup-sticky { position: static; } }
 
@@ -601,3 +603,37 @@ button.sug-toggle.on i { color: #fef3c7; transform: scale(1.12); }
     .psh-row1 .view-mode-icons { gap: 6px; }
     .psh-row1 .view-mode-icons i { width: 28px; height: 28px; }
 }
+
+/* ===== Bloque derecho compacto (pantallas bajas): menos espacios y campo más pequeño, sin barra interna ===== */
+.lineup-sticky.elb-compact { gap: 6px 10px; }
+.elb-compact .team-header { padding: 5px 12px; }
+.elb-compact .team-header img { width: 34px; height: 34px; }
+.elb-compact .th-name { font-size: 16px; }
+.elb-compact .th-meta { margin-top: 0; }
+.elb-compact .dropbtn { padding: 6px 10px; }
+.elb-compact #teamAbbr { padding: 6px 8px; }
+.elb-compact .agg-value { margin-top: 0; font-size: 13px; }
+.elb-compact .campo3d-wrap { padding: 8px; }
+.elb-compact .campo3d-head { margin-bottom: 6px; }
+.elb-compact .c3-ayuda, .elb-compact .c3-banq-label { display: none; }
+.elb-compact .c3-banquillo { margin-top: 6px; padding: 6px 6px 8px; --f: 34px; }
+.elb-compact .campo3d-wrap .btn-screenshot-vis { margin-top: 5px; padding: 6px 12px; font-size: 12px; }
+.elb-compact .action-buttons button { padding: 7px 14px; }
+.elb-compact .transcripcion-col { gap: 6px; }
+body.campo-on .elb-compact .transcripcion-col .lineup-output { min-height: 150px; font-size: 11.5px; line-height: 1.4; padding: 10px 12px; }
+.elb-compact .validation-panel { padding: 6px 10px; font-size: 12px; }
+
+/* Abreviación: título justo encima de su campo, a la misma altura que Táctica y Penaltis */
+.abbr-section { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.abbr-section label { margin-bottom: 5px; }
+.abbr-section #teamAbbr { width: 100%; max-width: 100%; box-sizing: border-box; }
+
+/* Transcripción: las líneas largas se pliegan en pantalla; al copiar o descargar cada línea sigue siendo una sola */
+.lineup-output, #lineupOutput { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; overflow-x: hidden; }
+
+/* Panel «Condicionales actuales» flotante dentro del popup del modo simple */
+#current-conditionals { z-index: 5; box-shadow: 0 14px 34px rgba(0,0,0,.55); touch-action: none; cursor: default; }
+#current-conditionals h4 { cursor: grab; user-select: none; touch-action: none; }
+#current-conditionals.arrastrando, #current-conditionals.arrastrando h4 { cursor: grabbing; }
+#current-conditionals h4 .cc-grip { color: #64748b; margin-right: 8px; }
+#current-conditionals ul { touch-action: pan-y; }

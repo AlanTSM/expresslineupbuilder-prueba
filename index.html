@@ -390,7 +390,7 @@
             border: 2px solid var(--process);
         }
     </style>
-    <link rel="stylesheet" href="mejoras.css?v=6" />
+    <link rel="stylesheet" href="mejoras.css?v=7" />
 </head>
 <body>
     <button title="Cambiar tema" id="darkToggle">
@@ -458,7 +458,6 @@
                             <input type="checkbox" id="highlightLessPlayed" onchange="displayPlayers()" />
                             <label for="highlightLessPlayed">Resaltar suplentes</label>
                         </div>
-                        <a onclick="openQuickLineupModal()" class="import-squad-link psh-quick" style="cursor: pointer;"><i class="fas fa-magic"></i> Alineación rápida</a>
                     </div>
                 </div>
                 <div id="playersContainer">
@@ -1374,7 +1373,8 @@
         
         function formatNumber(num) {
             if (typeof num !== 'number') num = parseFloat(num) || 0;
-            return num.toLocaleString('es-ES');
+            // Separador de miles con punto también en cifras de 4 dígitos (es-ES no lo pone por defecto)
+            return String(Math.round(num)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
         }
         
         window.onscroll = function() {
@@ -2613,6 +2613,6 @@
         window.openSquadModal = openSquadModal;
     </script>
     <script src="sonidos.js?v=1"></script>
-    <script src="mejoras.js?v=4"></script>
+    <script src="mejoras.js?v=6"></script>
 </body>
 </html>
