@@ -38,7 +38,15 @@ body.campo-on .visual-field-container { padding: 0; background: none; margin-top
     body.campo-on .main-content { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
     body.campo-on .lineup-dual { grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); align-items: stretch; }
     body.campo-on .transcripcion-col .lineup-output { flex: 1 1 auto; min-height: 280px; }
-    body.campo-on .lineup-section { max-height: none; position: static; }
+    /* El bloque derecho acompaña al usuario al hacer scroll; si es más alto que la pantalla, se desplaza por dentro */
+    body.campo-on .lineup-section { position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow-y: auto; align-self: start;
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; align-content: start; }
+    body.campo-on .lineup-section > * { grid-column: 1 / -1; min-width: 0; }
+    body.campo-on .lineup-section > .team-info, body.campo-on .lineup-section > .pk-agg-section { display: contents; }
+    body.campo-on .lineup-section .abbr-section, body.campo-on .lineup-section .tactics-section,
+    body.campo-on .lineup-section .pk-section, body.campo-on .lineup-section .agg-section { grid-column: auto; margin: 0; }
+    body.campo-on .lineup-section .team-header, body.campo-on .lineup-section .restore-banner { margin-bottom: 0; }
+    body.campo-on .lineup-section .action-buttons { margin-top: 0; }
 }
 
 /* ---- Panel de comprobación ---- */
@@ -496,3 +504,18 @@ body.ce-open .elb-toast.show { transform: translate(-50%, 0); }
 
 /* Sin ligaduras tipográficas: que <= y >= se vean tal cual se copian */
 textarea, pre, code, .elb-code, [class*="code"], #lineupOutput { font-variant-ligatures: none !important; font-feature-settings: "liga" 0, "calt" 0 !important; }
+
+/* Avisos flotantes invisibles (contador y tick, centrados en pantalla): no deben bloquear clics sobre el campo, que ahora queda fijo en el centro */
+#selectCountPopup, #tickAnimation { pointer-events: none; }
+
+/* ---- Botón de sonido ---- */
+#soundToggle { position: absolute; top: 20px; right: 68px; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 16px; justify-content: center;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); color: #4ade80; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+#soundToggle:hover, body.dark #soundToggle:hover { background: rgba(74,222,128,.14); box-shadow: 0 0 0 1px rgba(74,222,128,.5), 0 0 18px rgba(74,222,128,.35); filter: none; transform: none; }
+#soundToggle.off, #soundToggle.off:hover { color: #94a3b8; }
+@media (max-width: 640px) {
+    #darkToggle, #soundToggle { width: 34px; height: 34px; padding: 0; top: 10px; font-size: 14px; justify-content: center; }
+    #darkToggle { right: 10px; }
+    #soundToggle { right: 52px; }
+    body .container { padding-top: 48px; }
+}

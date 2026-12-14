@@ -20,6 +20,8 @@
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const snd = (n) => { if (window.elbSound) window.elbSound.play(n); };
+    let validOk = null;          // estado anterior de la comprobación (para los sonidos de éxito/aviso)
 
     // Códigos de equipo (ajx, juv, pen...) a partir de los enlaces de Dropbox ya existentes
     const TEAM_INFO = {};
@@ -166,6 +168,8 @@
                 undo();
             }
         });
+        document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#team-badges-container')) snd('clic'); }, true);
+        $('teamQuickSelect').addEventListener('change', () => snd('clic'));
         toggleVisualMode(false);
         ceBuildDom();
         addFooter();
@@ -193,6 +197,7 @@
         if (el && h85Cache && h85Cache.date) el.innerHTML = '<i class="fas fa-database"></i> Plantillas actualizadas el <b>' + esc(h85Cache.date) + '</b>';
     }
     function showH85Error(name) {
+        snd('error');
         const st = $('h85Status');
         st.hidden = false;
         st.innerHTML = '<i class="fas fa-triangle-exclamation"></i><div><b>No se ha podido cargar la plantilla' + (name ? ' de ' + esc(name) : '') + '.</b> ' +
@@ -258,6 +263,7 @@
     const prevLoadSquad = window.loadSquad;
     window.loadSquad = async function () {
         stateReady = false;
+        validOk = null;
         const keep = pendingKeep;
         pendingKeep = null;
         try { await prevLoadSquad.apply(this, arguments); }
@@ -281,6 +287,7 @@
         let pref = '1';
         try { pref = localStorage.getItem(STORE_PREFIX + 'campo') || '1'; } catch (e) { /* sin almacenamiento */ }
         toggleVisualMode(pref !== '0');
+        snd('cargada');
     };
 
     const prevResetAll = window.resetAll;
@@ -327,6 +334,7 @@
         applyState({ abbr: currentTeam && currentTeam.code ? currentTeam.code.toUpperCase() : $('teamAbbr').value, tactic: '', pk: '', agg: 0, sel: [], cc: [], ss: [], sc: [], x: {} });
         removeSaved();
         hideRestoreBanner();
+        snd('reiniciar');
         toast('Alineación reiniciada');
     }
 
@@ -429,6 +437,7 @@
         if (!undoStack.length) return;
         applyState(undoStack.pop());
         updateUndoBtn();
+        snd('deshacer');
         toast('Cambio deshecho');
     }
 
@@ -497,6 +506,18 @@
         'deleteConditional', 'selectTactic', 'selectPKTaker', 'toggleSuggestedSubs', 'toggleSuggestedConds'].forEach((n) => {
         if (typeof window[n] === 'function') window[n] = track(window[n]);
     });
+    // Sonidos en acciones de la página original (sin cambiar su funcionamiento)
+    (function () {
+        const cnt = () => selectedPlayers.filter((x) => x.player).length;
+        const cc = () => customConditionals.length;
+        const wrap = (n, fn) => { const prev = window[n]; if (typeof prev !== 'function') return; window[n] = function () { const ctxo = fn(); const r = prev.apply(this, arguments); ctxo(); return r; }; };
+        wrap('removePlayer', () => { const a = cnt(); return () => { if (cnt() < a) snd('quitar'); }; });
+        wrap('clearSelection', () => { const a = cnt(); return () => { if (cnt() < a) snd('reiniciar'); }; });
+        wrap('addConditional', () => { const a = cc(); return () => { if (cc() > a) snd('anadir'); }; });
+        wrap('deleteConditional', () => { const a = cc() + suggestedSubs.length + suggestedConds.length; return () => { if (cc() + suggestedSubs.length + suggestedConds.length < a) snd('quitar'); }; });
+        wrap('selectTactic', () => { const top = trackDepth === 0; return () => { if (top) snd('clic'); }; });
+        wrap('selectPKTaker', () => { const top = trackDepth === 0; return () => { if (top) snd('clic'); }; });
+    })();
     const prevParseLineup = window.parseAndLoadLineup;
     window.parseAndLoadLineup = track(function (content) {
         prevParseLineup(content);
@@ -549,6 +570,12 @@
         if (!vp) return;
         if (!players.length) { vp.innerHTML = ''; return; }
         const { errs, warns } = collectIssues();
+        if (!stateReady) validOk = null;
+        else {
+            const okNow = !errs.length;
+            if (validOk !== null && okNow !== validOk) setTimeout(() => snd(okNow ? 'exito' : 'error'), 220);
+            validOk = okNow;
+        }
         let html = '';
         if (!errs.length) html += '<div class="vp-ok"><i class="fas fa-circle-check"></i> Alineación completa: lista para copiar o descargar</div>';
         else html += '<div class="vp-title"><i class="fas fa-list-check"></i> Pendiente (' + errs.length + ')</div><ul>' + errs.map((e) => '<li>' + esc(e) + '</li>').join('') + '</ul>';
@@ -558,9 +585,13 @@
     }
     const prevValidate = window.validateLineup;
     window.validateLineup = function () {
-        if (!prevValidate.apply(this, arguments)) return false;
+        const nativeAlert = window.alert;
+        window.alert = function () { snd('error'); return nativeAlert.apply(this, arguments); };
+        let okPrev;
+        try { okPrev = prevValidate.apply(this, arguments); } finally { window.alert = nativeAlert; }
+        if (!okPrev) return false;
         const { errs } = collectIssues();
-        if (errs.length) { alert('Requisitos no cumplidos:\n' + errs.join('\n')); return false; }
+        if (errs.length) { snd('error'); alert('Requisitos no cumplidos:\n' + errs.join('\n')); return false; }
         return true;
     };
 
@@ -1004,6 +1035,7 @@
         e.preventDefault();
     }
     function startGhost() {
+        snd('coger');
         const d = drag;
         const r = d.el.getBoundingClientRect();
         d.s = d.el.classList.contains('banca') ? 1 : (parseFloat(d.el.style.getPropertyValue('--s')) || 1);
@@ -1063,9 +1095,11 @@
         const t = d.target;
         if (t && t.ok) {
             d.ghost.remove();
+            snd(/^\u21c4/.test(t.label || '') ? 'intercambio' : 'soltar');
             t.apply();
         } else {
             snapBack(d);
+            snd('error');
             flashMsg(t && t.msg ? t.msg : 'Suelta al jugador dentro del campo o encima de un compañero');
         }
     }
@@ -1217,11 +1251,12 @@
         refreshAll();
     });
     function applyFormation(f) {
-        if (f.key === currentKey()) { closeFormMenu(); toast('Ya estás con la formación ' + f.label); return; }
+        if (f.key === currentKey()) { closeFormMenu(); snd('clic'); toast('Ya estás con la formación ' + f.label); return; }
         const before = JSON.stringify([customConditionals, suggestedSubs, suggestedConds]);
         doFormation(f);
         const after = JSON.stringify([customConditionals, suggestedSubs, suggestedConds]);
         closeFormMenu();
+        snd('formacion');
         toast('Formación ' + f.label + ' aplicada' + (before !== after ? ' · condicionales ajustados a la nueva numeración ✓' : ''), 'ok');
     }
     function miniSVG(c) {
@@ -1549,12 +1584,13 @@
                 return;
             }
             const del = e.target.closest('.ce-del');
-            if (del) { ceDelLine(parseInt(del.dataset.i, 10)); ceRenderList(); toast('Condicional eliminado'); }
+            if (del) { ceDelLine(parseInt(del.dataset.i, 10)); snd('quitar'); ceRenderList(); toast('Condicional eliminado'); }
         });
         $('ceAdd').onclick = () => {
             const b = ceBuild();
             if (b.errs.length) return;
             ceAddLine(b.line);
+            snd('anadir');
             ceRenderList();
             toast('Condicional añadido ✓', 'ok');
         };
