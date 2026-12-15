@@ -884,20 +884,29 @@
         const el = $('lineupSticky');
         if (!el) return;
         el.classList.remove('elb-compact', 'elb-compact2', 'elb-nosticky');
-        el.style.removeProperty('--elb-pitch-w');
-        el.style.removeProperty('--elb-tx');
+        el.style.removeProperty('--elb-pw');
         el.style.removeProperty('top');
         biOn = false;
         if (!window.matchMedia('(min-width: 1025px)').matches) return;
         const avail = window.innerHeight - 28;
         if (el.offsetHeight <= avail) return;
-        // Solo se compactan espacios (cabecera, banquillo, botones); el campo conserva su anchura.
+        // 1) Solo se compactan espacios (cabecera, banquillo, botones)
         el.classList.add('elb-compact');
         if (el.offsetHeight <= avail) return;
         el.classList.add('elb-compact2');
         if (el.offsetHeight <= avail) return;
-        // El bloque es más alto que la pantalla: sigue al scroll en los dos sentidos (al bajar se fija por abajo,
-        // al subir se fija por arriba), así se llega tanto a su parte superior como a la inferior.
+        // 2) El campo puede encogerse hasta un 12% si con eso el bloque cabe entero (así se ve siempre la parte de arriba)
+        const pitch = el.querySelector('.campo3d'), col = el.querySelector('#visualFieldContainer');
+        if (pitch && col && pitch.offsetParent) {
+            const pw = pitch.offsetWidth, pad = col.offsetWidth - pw;
+            const need = (pitch.offsetHeight - (el.offsetHeight - avail) - 2) / PITCH_RATIO;
+            if (need >= pw * 0.88) {
+                el.style.setProperty('--elb-pw', Math.floor(need + pad) + 'px');
+                if (el.offsetHeight <= avail + 1) return;
+            }
+            el.style.removeProperty('--elb-pw');
+        }
+        // 3) Si no cabe, el bloque sigue al scroll en los dos sentidos (al bajar se fija por abajo, al subir por arriba)
         biOn = true;
         biTop = 14;
         biLastY = window.scrollY;
@@ -922,6 +931,26 @@
     }
     window.elbUpdateStickyTop = updateStickyTop;
     window.elbFitNow = doFit;
+
+    // Desplegables personalizados (táctica, lanzador de penaltis): al elegir una opción el menú se pliega al instante
+    // (aunque el cursor siga encima) y vuelve a abrirse al salir y volver a entrar.
+    document.addEventListener('click', (e) => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        const a = t.closest('.custom-dropdown .dropdown-content a');
+        if (a) {
+            const dd = a.closest('.custom-dropdown');
+            dd.classList.remove('active');
+            dd.classList.add('elb-closed');
+            return;
+        }
+        const b = t.closest('.custom-dropdown .dropbtn');
+        if (b) b.closest('.custom-dropdown').classList.remove('elb-closed');
+    }, true);
+    document.addEventListener('mouseout', (e) => {
+        const dd = e.target && e.target.closest && e.target.closest('.custom-dropdown');
+        if (dd && !dd.contains(e.relatedTarget)) dd.classList.remove('elb-closed');
+    });
 
     // Panel «Condicionales actuales» del modo simple: flotante, se arrastra con ratón y táctil sin salirse del popup
     (function () {
@@ -1135,7 +1164,7 @@
             '<div class="c3-fichas"></div><canvas class="c3-fg"></canvas>' +
             '<div class="c3-vacio" hidden>Selecciona jugadores para verlos en el campo</div><div class="c3-msg"></div></div>' +
             '<div class="c3-banquillo"><div class="c3-banq-label">Banquillo</div><div class="c3-banq-fichas"></div></div>' +
-            '<div class="c3-ayuda no-captura"><i class="fas fa-hand-pointer"></i> Arrastra a un jugador para cambiar su posición. Suéltalo encima de un compañero para intercambiarlos. También puedes arrastrar jugadores de la lista hasta aquí.</div>' +
+            '<div class="c3-ayuda no-captura"><i class="fas fa-hand-pointer"></i> Arrastra a un jugador para cambiar su posición. Suéltalo encima de un compañero para intercambiarlos. También puedes arrastrar jugadores de la lista hasta aquí o sobre los círculos del banquillo.</div>' +
             '</div>';
         wrap = container.querySelector('.campo3d-wrap');
         wrap.addEventListener('pointerdown', onPointerDown);
@@ -1362,6 +1391,7 @@
         return arr;
     }
     function layoutLine(items, pos) {
+        if (pos === 'GK') return items.map((it) => ({ it, x: 34 })); // el portero siempre va centrado delante de la portería
         if (pos !== 'GK') return evenLine(items);
         const n = items.length;
         if (!n) return [];
@@ -1460,7 +1490,7 @@
         if (i < 0) return;
         selectedPlayers[i].position = pos;
         selectedPlayers[i].player.customPosition = pos;
-        customX[name] = clamp(X, 3, 65);
+        if (pos === 'GK') delete customX[name]; else customX[name] = clamp(X, 3, 65);
         refreshAll();
     });
     const doSwapIn = track(function (s, k) {
@@ -1530,7 +1560,7 @@
             const name = d.name;
             if (from.position === 'GK') {
                 if (band !== 'GK') return { ok: false, band, msg: 'El portero tiene que quedarse en la portería' };
-                return { ok: true, band, label: 'Mover', apply: () => doMove(name, 'GK', p.X) };
+                return { ok: true, band, label: 'Centrado en la portería', apply: () => doMove(name, 'GK', 34) };
             }
             if (band === 'GK') return { ok: false, band, msg: 'Solo puede haber un portero titular' };
             const label = band === from.position ? 'Mover en la línea' : '→ ' + band + ' · ' + POS_NAMES[band];
@@ -1654,8 +1684,13 @@
         if (i < 0 || i >= 11) return;
         selectedPlayers[i].position = band;
         p.customPosition = band;
-        customX[name] = clamp(X, 3, 65);
+        if (band === 'GK') delete customX[name]; else customX[name] = clamp(X, 3, 65);
         refreshAll();
+    });
+    const dropBench = track(function (name) {
+        const p = playerByName(name);
+        if (!p) return;
+        selectPlayer(p);
     });
     const dropReplace = track(function (name, j) {
         const p = playerByName(name), slot = selectedPlayers[j];
@@ -1663,7 +1698,7 @@
         const prev = slot.player, pos = slot.position, lay = lastLayout[prev.name];
         selectedPlayers[j] = { player: p, position: pos };
         p.customPosition = pos;
-        if (lay) customX[p.name] = lay.X;
+        if (lay && pos !== 'GK') customX[p.name] = lay.X;
         delete customX[prev.name];
         refreshAll();
     });
@@ -1708,10 +1743,19 @@
                     if (band !== 'GK') return { ok: false, band, msg: 'El portero tiene que ir en la portería' };
                     if (gks >= 1) return { ok: false, band, msg: 'Solo puede haber un portero en el once titular' };
                 } else if (band === 'GK') return { ok: false, band, msg: 'Solo puede haber un portero titular' };
-                return { ok: true, band, label: band === 'GK' ? 'Portero titular' : '→ ' + band + ' · ' + POS_NAMES[band], apply: () => dropPlace(p.name, band, q.X) };
+                return { ok: true, band, label: band === 'GK' ? 'Portero (centrado en la portería)' : '→ ' + band + ' · ' + POS_NAMES[band], apply: () => dropPlace(p.name, band, q.X) };
             }
             const br = wrap.querySelector('.c3-banquillo').getBoundingClientRect();
-            if (inside(br, cx, fy)) return { ok: false, msg: 'Suéltalo en el campo, o encima de un jugador para sustituirlo' };
+            if (inside(br, cx, fy)) {
+                if (selectedPlayers.filter((s) => s.player).length >= 16) return { ok: false, bench: true, msg: 'Ya hay 16 jugadores: suéltalo encima de un suplente para sustituirlo' };
+                let t = -1;
+                for (let k = 0; k < selectedPlayers.length; k++) if (!selectedPlayers[k].player) { t = k; break; }
+                const free = t === -1 ? selectedPlayers.length : t;
+                if (free < 11) return { ok: false, bench: true, msg: 'Primero coloca los 11 titulares; después, los suplentes' };
+                if (free === 11 && p.position !== 'GK') return { ok: false, bench: true, msg: 'El primer suplente debe ser un portero' };
+                if (p.position === 'GK' && selectedPlayers.slice(11).filter((s) => s.player && s.position === 'GK').length >= 1) return { ok: false, bench: true, msg: 'Solo puede haber un portero en los suplentes' };
+                return { ok: true, bench: true, label: 'Al banquillo', apply: () => dropBench(p.name) };
+            }
             return null;
         }
         function footOf() { return ld.cy + (ld.type === 'mouse' ? 4 : -46); }
@@ -1755,8 +1799,10 @@
             const hint = ld.ghost.querySelector('.ghost-hint');
             hint.textContent = t ? (t.ok ? t.label : t.msg) : '';
             hint.className = 'ghost-hint' + (t ? (t.ok ? '' : ' no') : ' oculto');
-            document.querySelectorAll('.c3-fichas .ficha-objetivo').forEach((x) => x.classList.remove('ficha-objetivo'));
+            document.querySelectorAll('.ficha-objetivo').forEach((x) => x.classList.remove('ficha-objetivo'));
+            const bq = document.querySelector('.c3-banquillo'); if (bq) bq.classList.remove('objetivo');
             if (t && t.el && t.ok) t.el.classList.add('ficha-objetivo');
+            const bq2 = document.querySelector('.c3-banquillo'); if (bq2) bq2.classList.toggle('objetivo', !!(t && t.bench && t.ok));
             showBand(t && t.band ? t.band : null, !!(t && t.ok));
         }
         function autoScroll() {
@@ -1772,7 +1818,8 @@
             clearTimeout(ld.timer);
             clearInterval(scrollTimer);
             document.body.classList.remove('elb-arrastrando');
-            document.querySelectorAll('.c3-fichas .ficha-objetivo').forEach((x) => x.classList.remove('ficha-objetivo'));
+            document.querySelectorAll('.ficha-objetivo').forEach((x) => x.classList.remove('ficha-objetivo'));
+            const bq = document.querySelector('.c3-banquillo'); if (bq) bq.classList.remove('objetivo');
             showBand(null);
             if (ld.card) ld.card.classList.remove('ficha-origen');
             if (ld.ghost) ld.ghost.remove();
@@ -2255,6 +2302,7 @@
             '<button type="button" class="ce-x" id="ceClose" aria-label="Cerrar">×</button>' +
             '<h3 id="ceTitle"><i class="fas fa-wand-magic-sparkles"></i> Constructor de condicionales</h3>' +
             '<p class="ce-intro">Elige qué quieres que pase y cuándo. El código se genera solo, con los números de jugador siempre al día.</p>' +
+            '<div class="ce-body">' +
             '<section class="ce-step"><h4><span>1</span> ¿Qué quieres que pase?</h4>' +
             '<div class="ce-seg" id="ceAction" role="tablist">' +
             '<button type="button" data-a="SUB" class="on"><i class="fas fa-right-left"></i> Sustitución</button>' +
@@ -2263,9 +2311,9 @@
             '<button type="button" data-a="CHANGEAGG"><i class="fas fa-fire"></i> Agresividad</button></div>' +
             '<div id="ceFields"></div></section>' +
             '<section class="ce-step"><h4><span>2</span> ¿Cuándo?</h4><div id="ceConds"></div></section>' +
-            '<section class="ce-result" id="ceResult"><h4><i class="fas fa-circle-check"></i> Resultado</h4><p id="ceSentence"></p><code id="ceCode"></code><ul id="ceErrs"></ul></section>' +
-            '<div class="ce-actions"><button type="button" class="green" id="ceAdd"><i class="fas fa-plus"></i> Añadir condicional</button><button type="button" class="ce-ghost" id="ceClose2">Cerrar</button></div>' +
-            '<section class="ce-list"><h4><i class="fas fa-list-check"></i> Condicionales actuales</h4><ul id="ceList"></ul></section></div>';
+            '<section class="ce-result" id="ceResult"><h4><i class="fas fa-circle-check"></i> Resultado</h4><p id="ceSentence"></p><code id="ceCode"></code><ul id="ceErrs"></ul></section></div>' +
+            '<div class="ce-foot"><div class="ce-actions"><button type="button" class="green" id="ceAdd"><i class="fas fa-plus"></i> Añadir condicional</button><button type="button" class="ce-ghost" id="ceClose2">Cerrar</button></div>' +
+            '<section class="ce-list"><h4><i class="fas fa-list-check"></i> Condicionales actuales</h4><ul id="ceList"></ul></section></div></div>';
         document.body.appendChild(ov);
         ov.addEventListener('pointerdown', (e) => { if (e.target === ov) ceClose(); });
         $('ceClose').onclick = ceClose;

@@ -696,3 +696,73 @@ body.campo-on .transcripcion-col .lineup-output { padding-left: 8px; padding-rig
 }
 @media (min-width: 1200px) { body.campo-on .main-content { grid-template-columns: minmax(444px, 0.8fr) minmax(0, 1.7fr); } }
 @media (min-width: 1500px) { body.campo-on .main-content { grid-template-columns: minmax(440px, 0.8fr) minmax(0, 1.9fr); } }
+
+/* =================== Ronda 9 =================== */
+/* 9) Enlaces superiores ocultos (siguen en el código) */
+.option-links-row { display: none !important; }
+
+/* 3) Desplegable recién elegido: plegado aunque el cursor siga encima */
+.custom-dropdown.elb-closed .dropdown-content { display: none !important; }
+
+/* 5) Botones de sonido y tema: separados entre sí y metidos dentro del contenedor (sin pisar su borde) */
+:root { --elb-cw: 1400px; }
+body.campo-on { --elb-cw: 1400px; }
+@media (min-width: 1500px) { body.campo-on { --elb-cw: 1560px; } }
+#darkToggle, #soundToggle { top: 42px; width: 40px; height: 40px; }
+#darkToggle { right: calc(42px + max(0px, (100% - 40px - var(--elb-cw)) / 2)); }
+#soundToggle { right: calc(42px + 40px + 14px + max(0px, (100% - 40px - var(--elb-cw)) / 2)); }
+@media (max-width: 640px) {
+    #darkToggle, #soundToggle { top: 18px; width: 34px; height: 34px; }
+    #darkToggle { right: 18px; }
+    #soundToggle { right: calc(18px + 34px + 12px); }
+    body .container { padding-top: 56px; }
+}
+
+/* 7) Cabecera del equipo más ancha y con más aire */
+.team-header { padding: 14px 24px; gap: 18px; }
+.team-header img { width: 56px; height: 56px; }
+.th-name { font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th-meta { font-size: 13px; gap: 6px 22px; margin-top: 4px; }
+button.th-link { font-size: 13px; }
+.th-meta .th-links { gap: 6px 20px; }
+.elb-compact .team-header { padding: 8px 18px; }
+.elb-compact .team-header img { width: 40px; height: 40px; }
+.elb-compact2 .team-header { padding: 5px 14px; }
+.elb-compact2 .team-header img { width: 30px; height: 30px; }
+
+/* 4) Campo intermedio: ~600 px a 1920, ~560 a 1536, ~480 a 1366 (proporcional entre medias) */
+:root { --elb-pw: clamp(300px, calc(496px + (100vw - 1366px) * 0.47), 616px); }
+@media (min-width: 1025px) {
+    body.campo-on .lineup-dual { grid-template-columns: minmax(0, var(--elb-pw)) minmax(150px, clamp(150px, calc(150px + (100vw - 1025px) * 0.2), 230px)); justify-content: center; }
+}
+.c3-banquillo.objetivo { box-shadow: 0 0 0 2px #4ade80, 0 0 22px rgba(74,222,128,.55); }
+
+/* 6) Ventana del Modo visual: cuerpo con scroll propio y pie fijo con los botones y la lista */
+.ce-overlay { align-items: center; overflow: hidden; padding: 3vh 12px; }
+.ce-modal { display: flex; flex-direction: column; max-height: 94vh; padding-bottom: 0; }
+.ce-modal .ce-intro, .ce-modal h3 { flex: 0 0 auto; }
+.ce-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; margin-right: -6px; }
+.ce-foot { flex: 0 0 auto; padding: 12px 0 16px; border-top: 1px solid rgba(255,255,255,.12); background: inherit; }
+.ce-foot .ce-actions { margin-bottom: 10px; }
+.ce-foot .ce-list h4 { margin-bottom: 6px; }
+.ce-foot .ce-list ul { max-height: 84px; overflow-y: auto; padding-right: 4px; }
+
+/* 6) Ventana del Modo simple: botones Añadir/Resetear siempre visibles abajo */
+#conditionals-popup .tab-content .buttons { position: sticky; bottom: -24px; z-index: 6; margin: 14px -24px -24px; padding: 12px 24px;
+    background: linear-gradient(180deg, rgba(11,18,32,.88), #0b1220 40%); border-top: 1px solid rgba(255,255,255,.12); }
+
+/* 8) Vista compacta: tarjetas verticales (nombre arriba, foto en medio, Fit debajo) */
+body.campo-on .players-grid:has(> .player-card.compact), .players-grid:has(> .player-card.compact) { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.player-card.compact { flex-direction: column; justify-content: flex-start; align-items: center; gap: 7px; padding: 10px 6px 9px; min-height: 0; text-align: center; }
+.player-card.compact .player-details { display: contents; }
+.player-card.compact .player-name { order: 1; width: 100%; min-height: 2.3em; display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 12.5px; font-weight: 700; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
+.player-card.compact .player-image { order: 2; width: 66px; height: 66px; margin: 0; flex: 0 0 auto; }
+.player-card.compact .fitness-container { order: 3; width: 100%; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.player-card.compact .fitness-bar { display: block; width: 76%; max-width: 84px; margin: 0; }
+.player-card.compact .fitness-value { font-size: 12px; font-weight: 800; margin: 0; }
+.player-card.compact .player-status-indicator, .player-card.compact .position-selector { order: 4; position: static; margin: 0; }
+.player-card.compact .remove-player { position: absolute; top: 4px; right: 4px; }
+
+.player-card.compact .fitness-bar { flex: none; height: 8px; }
+#darkToggle { padding: 0; display: inline-flex; align-items: center; justify-content: center; }
