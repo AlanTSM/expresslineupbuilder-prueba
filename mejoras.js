@@ -887,19 +887,35 @@
         el.style.removeProperty('--elb-pitch-w');
         el.style.removeProperty('--elb-tx');
         el.style.removeProperty('top');
+        biOn = false;
         if (!window.matchMedia('(min-width: 1025px)').matches) return;
         const avail = window.innerHeight - 28;
         if (el.offsetHeight <= avail) return;
+        // Solo se compactan espacios (cabecera, banquillo, botones); el campo conserva su anchura.
         el.classList.add('elb-compact');
-        let h = fitPitch(el, avail, 215);
-        if (h > avail + 1) { el.classList.add('elb-compact2'); h = fitPitch(el, avail, 190); }
-        if (h > avail + 1) {
-            // Ni así cabe (pantalla muy baja): sigue acompañando al scroll, anclado por abajo (se pierde un poco de la franja de arriba).
-            // Solo si faltara muchísimo deja de ser fijo.
-            if (h - avail <= 160) el.style.top = (window.innerHeight - h - 14) + 'px';
-            else el.classList.add('elb-nosticky');
-        }
+        if (el.offsetHeight <= avail) return;
+        el.classList.add('elb-compact2');
+        if (el.offsetHeight <= avail) return;
+        // El bloque es más alto que la pantalla: sigue al scroll en los dos sentidos (al bajar se fija por abajo,
+        // al subir se fija por arriba), así se llega tanto a su parte superior como a la inferior.
+        biOn = true;
+        biTop = 14;
+        biLastY = window.scrollY;
+        el.style.top = '14px';
     }
+    let biOn = false, biTop = 14, biLastY = 0;
+    function biScroll() {
+        const el = $('lineupSticky');
+        if (!biOn || !el) return;
+        const y = window.scrollY, dy = y - biLastY;
+        biLastY = y;
+        if (!dy) return;
+        const h = el.offsetHeight, vh = window.innerHeight;
+        const minTop = vh - h - 14;
+        biTop = Math.min(14, Math.max(minTop, biTop - dy));
+        el.style.top = Math.round(biTop) + 'px';
+    }
+    window.addEventListener('scroll', biScroll, { passive: true });
     function updateStickyTop() {
         cancelAnimationFrame(fitRaf);
         fitRaf = requestAnimationFrame(doFit);
@@ -1046,8 +1062,26 @@
         return true;
     };
 
+    // Orden dentro de cada línea = orden izquierda→derecha en el campo, para que la numeración de la
+    // transcripción (y los números de las fichas) siga el sitio donde acaba cada jugador.
+    function syncLineOrder() {
+        ['DF', 'DM', 'MF', 'AM', 'FW'].forEach((pos) => {
+            const idx = [];
+            for (let i = 0; i < Math.min(11, selectedPlayers.length); i++) {
+                const s = selectedPlayers[i];
+                if (s.player && s.position === pos) idx.push(i);
+            }
+            if (idx.length < 2) return;
+            const items = idx.map((i, k) => ({ i, k, x: customX[selectedPlayers[i].player.name] != null ? customX[selectedPlayers[i].player.name] : k }));
+            const sorted = items.slice().sort((a, b) => (a.x - b.x) || (a.k - b.k));
+            if (sorted.every((e, k) => e.k === k)) return;
+            const players_ = sorted.map((e) => selectedPlayers[e.i]);
+            idx.forEach((slot, k) => { selectedPlayers[slot] = players_[k]; });
+        });
+    }
     const prevUpdateLineup = window.updateLineup;
     window.updateLineup = function () {
+        syncLineOrder();
         const r = prevUpdateLineup.apply(this, arguments);
         renderValidation();
         saveState();
@@ -1314,7 +1348,21 @@
         starters.forEach((o) => { (groups[o.position] || groups.MF).push(o); });
         return { starters, subs, groups };
     }
-    function layoutLine(items) {
+    // Reparto uniforme y simétrico de una línea: se conserva el orden izquierda→derecha que marcan las
+    // posiciones laterales, y cada jugador ocupa su hueco equiespaciado y centrado.
+    const LINE_GAP = { 2: 24, 3: 19, 4: 15.5, 5: 13, 6: 11 };
+    function evenLine(items) {
+        const n = items.length;
+        if (!n) return [];
+        const arr = items.map((it, i) => ({ it, i, x: customX[it.player.name] != null ? customX[it.player.name] : i }));
+        arr.sort((a, b) => (a.x - b.x) || (a.i - b.i));
+        if (n === 1) { arr[0].x = 34; return arr; }
+        const gap = LINE_GAP[n] || Math.max(8, 56 / (n - 1));
+        arr.forEach((a, k) => { a.x = 34 + (k - (n - 1) / 2) * gap; });
+        return arr;
+    }
+    function layoutLine(items, pos) {
+        if (pos !== 'GK') return evenLine(items);
         const n = items.length;
         if (!n) return [];
         const step = Math.min(18, 60 / n);
@@ -1350,7 +1398,7 @@
         lastLayout = {};
         let html = '';
         Object.keys(groups).forEach((pos) => {
-            layoutLine(groups[pos]).forEach(({ it, x }) => {
+            layoutLine(groups[pos], pos).forEach(({ it, x }) => {
                 const Y = Y_DEF[pos];
                 const p = geo.proj(x, Y, 0);
                 lastLayout[it.player.name] = { X: x, Y };
@@ -1358,7 +1406,24 @@
                 html += fichaHTML(it, 'campo', 'left:' + p.x.toFixed(1) + 'px;top:' + p.y.toFixed(1) + 'px;--s:' + s + ';z-index:' + Math.round(2000 - Y * 10) + ';');
             });
         });
-        wrap.querySelector('.c3-fichas').innerHTML = html;
+        const box = wrap.querySelector('.c3-fichas');
+        const prevPos = {};
+        box.querySelectorAll('.ficha').forEach((f) => { prevPos[f.dataset.name] = [parseFloat(f.style.left), parseFloat(f.style.top)]; });
+        box.innerHTML = html;
+        const movers = [];
+        box.querySelectorAll('.ficha').forEach((f) => {
+            const p0 = prevPos[f.dataset.name];
+            if (!p0 || !isFinite(p0[0])) return;
+            const dx = p0[0] - parseFloat(f.style.left), dy = p0[1] - parseFloat(f.style.top);
+            if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+            f.style.transition = 'none';
+            f.style.transform = 'translate(calc(-50% + ' + dx.toFixed(1) + 'px), calc(-100% + ' + dy.toFixed(1) + 'px)) scale(var(--s, 1))';
+            movers.push(f);
+        });
+        if (movers.length) {
+            void box.offsetWidth;
+            requestAnimationFrame(() => movers.forEach((f) => { f.style.transition = ''; f.style.transform = ''; }));
+        }
         wrap.querySelector('.c3-vacio').hidden = starters.length > 0;
         let bench = subs.map((o) => fichaHTML(o, 'banca', '')).join('');
         for (let i = subs.length; i < 5; i++) {
@@ -1979,7 +2044,7 @@
     const CE_OPS = { '=': 'igual a', '>=': 'al menos', '<=': 'como mucho' };
     const ceState = { action: 'SUB', posTouched: false };
     const ceItems = () => { const all = getOrderedPlayersWithNumbers(); return { all, starters: all.filter((o) => o.type === 'titular'), subs: all.filter((o) => o.type === 'suplente') }; };
-    const ceOptLabel = (o) => o.number + ' · ' + formatPlayerName(o.player.name) + ' (' + o.position + ')';
+    const ceOptLabel = (o) => o.number + ' · ' + formatPlayerName(o.player.name) + ' (' + o.position + ') (' + o.player.fit + '%)';
     const ceOpts = (list) => list.map((o) => '<option value="' + o.number + '">' + esc(ceOptLabel(o)) + '</option>').join('');
     const ceLineOpts = () => CE_POS.map((p) => '<option value="' + p + '">Cualquier ' + p + ' (' + POS_NAMES[p].toLowerCase() + ')</option>').join('');
     function ceName(n) {

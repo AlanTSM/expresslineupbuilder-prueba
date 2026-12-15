@@ -96,6 +96,8 @@ body.dark .validation-panel .vp-title { color: #ffd43b; }
     background: rgba(220, 38, 38, .95); color: #fff; font: 700 12px Montserrat, sans-serif; padding: 6px 12px; border-radius: 999px; max-width: 90%; text-align: center; }
 .c3-msg.show { opacity: 1; transform: translate(-50%, 0); }
 
+.ficha { transition: transform .32s cubic-bezier(.22, .8, .3, 1); }
+.ficha.ficha-ghost { transition: none; }
 .ficha { position: absolute; display: flex; flex-direction: column; align-items: center; width: calc(var(--f) * 2);
     transform: translate(-50%, -100%) scale(var(--s, 1)); transform-origin: 50% 100%; cursor: grab; touch-action: none; }
 .ficha:active { cursor: grabbing; }
@@ -675,3 +677,22 @@ body.elb-arrastrando * { cursor: grabbing !important; }
 .elb-compact2 .action-buttons button { padding: 5px 12px; }
 .lineup-sticky.elb-compact2 { gap: 4px 10px; }
 .team-header .th-info { flex: 1 1 auto; min-width: 0; }
+
+/* ===== Ronda 8: el campo manda en anchura (nunca se estrecha para caber en alto) ===== */
+@media (min-width: 1025px) {
+    body.campo-on .main-content { grid-template-columns: minmax(384px, 0.8fr) minmax(0, 1.7fr); gap: 20px; }
+    body.campo-on .lineup-dual { grid-template-columns: minmax(0, 1fr) minmax(132px, 164px); gap: 10px; }
+    body.campo-on .players-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+}
+@media (min-width: 1500px) {
+    body.campo-on .container { max-width: 1560px; }
+    body.campo-on .main-content { grid-template-columns: minmax(440px, 0.8fr) minmax(0, 1.9fr); }
+}
+body.campo-on .transcripcion-col .lineup-output { padding-left: 8px; padding-right: 8px; }
+@media (min-width: 1025px) {
+    body.campo-on .cond-section .conditionals-management { flex-wrap: nowrap; gap: 5px; }
+    body.campo-on .cond-section .conditionals-management button { padding: 8px 7px; font-size: 11.5px; gap: 4px; }
+    body.campo-on .cond-section .conditionals-management button.sug-toggle { margin-left: 2px; }
+}
+@media (min-width: 1200px) { body.campo-on .main-content { grid-template-columns: minmax(444px, 0.8fr) minmax(0, 1.7fr); } }
+@media (min-width: 1500px) { body.campo-on .main-content { grid-template-columns: minmax(440px, 0.8fr) minmax(0, 1.9fr); } }
