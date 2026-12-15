@@ -390,7 +390,7 @@
             border: 2px solid var(--process);
         }
     </style>
-    <link rel="stylesheet" href="mejoras.css?v=7" />
+    <link rel="stylesheet" href="mejoras.css?v=8" />
 </head>
 <body>
     <button title="Cambiar tema" id="darkToggle">
@@ -403,9 +403,6 @@
         <i class="fas fa-arrow-up"></i>
     </button>
     <div class="container">
-        <div id="iframe-fullscreen">
-            <button onclick="window.open(location.href.split('#')[0], '_blank')">Ver en pantalla completa<br />(Recomendado)</button>
-        </div>
         <h1 onclick="if(confirm('¿Estás seguro? Los cambios se perderán.')) location.reload();">
             Haz tu alineación
         </h1>
@@ -635,8 +632,8 @@
             <h3>Cómo hacer tu alineación</h3>
             <ol>
                 <li>Haz clic en el escudo de tu equipo: su plantilla se carga sola desde la base de datos de jugadores del foro. Si lo prefieres, pégala con «Importar plantilla».</li>
-                <li>Haz clic en los jugadores para añadirlos: primero el portero y 10 titulares más; después el portero suplente y 4 suplentes más.</li>
-                <li>Cambia la posición de un jugador con el selector de su tarjeta o arrastrándolo en «Ver campo». Suéltalo encima de un compañero para intercambiarlos (también entre titulares y suplentes).</li>
+                <li>Haz clic en los jugadores para añadirlos: primero el portero y 10 titulares más; después el portero suplente y 4 suplentes más. También puedes arrastrar un jugador de la lista y soltarlo sobre el campo (en un hueco libre, o encima de otro jugador para sustituirlo). En el móvil, mantén pulsada su tarjeta y arrastra.</li>
+                <li>Cambia la posición de un jugador con el selector de su tarjeta o arrastrándolo por el campo. Suéltalo encima de un compañero para intercambiarlos (también entre titulares y suplentes).</li>
                 <li>Elige táctica, lanzador de penaltis y agresividad. El panel de comprobación te indica en todo momento lo que falta.</li>
                 <li>Si te equivocas, pulsa «Deshacer» (o Ctrl+Z). Tu alineación se guarda sola en este navegador; «Empezar de nuevo» la borra.</li>
                 <li>Cuando esté completa, cópiala o descárgala.</li>
@@ -1740,7 +1737,7 @@
                 // Mostrar el contenedor de cambio rápido
                 document.getElementById('teamQuickSelectContainer').style.display = 'inline-block';
                 showMessage(`Plantilla cargada correctamente: ${players.length} jugadores`, 'success');
-                if (window.self !== window.top) document.getElementById('iframe-fullscreen').style.display = 'none';
+               
                 populateTeamQuickSelect();
             } catch (err) { hideLoading(); showMessage('Error al procesar la plantilla. Verifica el formato.', 'error'); console.error(err); }
         }
@@ -1790,7 +1787,7 @@
                             if (player.position === 'GK') card.classList.add('goalkeeper');
                         }
                         if (!player.isAvailable) card.classList.add('disabled');
-                        else if (!isSelected) card.onclick = () => selectPlayer(player);
+                        else if (!isSelected) { card.onclick = () => selectPlayer(player); card.dataset.pname = player.name; }
                         if (highlightLess && lessPlayed[pos.code]?.includes(player.name)) card.classList.add('highlighted-less');
                         const playerImageUrl = playerImages[player.name] || playerImages['Unknown'] || 'https://via.placeholder.com/96';
                         const natCode = player.nat.toLowerCase();
@@ -2431,7 +2428,7 @@
         function adjustMidfieldRoles(starters){ const midfielders=starters.filter(p=>['DM','MF','AM'].includes(p.position)); const dmCount=midfielders.filter(p=>p.position==='DM').length; const amCount=midfielders.filter(p=>p.position==='AM').length; if(dmCount>2){ let converted=0; starters.forEach((player,index)=>{ if(player.position==='DM' && converted<dmCount-2){ starters[index].position='MF'; converted++; } }); } if(amCount>2){ let converted=0; starters.forEach((player,index)=>{ if(player.position==='AM' && converted<amCount-2){ starters[index].position='MF'; converted++; } }); } const currentMFCount=starters.filter(p=>p.position==='MF').length; if(currentMFCount<2){ let needed=2-currentMFCount; starters.forEach((player,index)=>{ if(needed>0 && (player.position==='DM'||player.position==='AM')){ starters[index].position='MF'; needed--; } }); } }
         function getRandomTactic(){ const tactics=['A','C','D','E','L','N','P','T']; return tactics[Math.floor(Math.random()*tactics.length)]; }
 
-        if(window.self!==window.top){ document.getElementById('iframe-fullscreen').style.display='block'; document.body.classList.add('iframe-mode'); document.body.classList.add('dark'); const icon=document.getElementById('darkToggle').querySelector('i'); icon.className='fas fa-sun'; }
+        if(window.self!==window.top){ document.body.classList.add('iframe-mode'); document.body.classList.add('dark'); const icon=document.getElementById('darkToggle').querySelector('i'); icon.className='fas fa-sun'; }
         const tacticsDropdown=document.getElementById('tactics-dropdown'); const tacticsBtn=document.getElementById('tactics-btn'); tacticsBtn.dataset.value='';
         const tacticsOptions=document.querySelectorAll('#tactics-dropdown .dropdown-content a'); tacticsOptions.forEach(option=>{ option.addEventListener('mouseenter',()=>hoverSound.play().catch(e=>console.log('Error playing sound:', e))); });
         const pkTakerDropdown=document.getElementById('pkTaker-dropdown'); const pkTakerBtn=document.getElementById('pkTaker-btn'); pkTakerBtn.dataset.value='';
@@ -2613,6 +2610,6 @@
         window.openSquadModal = openSquadModal;
     </script>
     <script src="sonidos.js?v=1"></script>
-    <script src="mejoras.js?v=6"></script>
+    <script src="mejoras.js?v=7"></script>
 </body>
 </html>

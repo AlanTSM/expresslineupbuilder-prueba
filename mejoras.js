@@ -115,9 +115,10 @@
         header.innerHTML = '<img id="teamHeaderBadge" alt="">' +
             '<div class="th-info"><div id="teamHeaderName" class="th-name"></div>' +
             '<div class="th-meta"><span id="teamHeaderDate"></span>' +
+            '<span class="th-links">' +
             '<button type="button" class="th-link" id="btnCargar" title="Cargar una alineación guardada (.txt)"><i class="fas fa-folder-open"></i> Cargar</button>' +
             '<button type="button" class="th-link" id="btnEmpezar" title="Borra la alineación guardada de este equipo"><i class="fas fa-eraser"></i> Empezar de nuevo</button>' +
-            '<button type="button" class="th-link" id="btnRapida" title="Genera una alineación automática (ajustable después)"><i class="fas fa-magic"></i> Alineación rápida</button></div></div>';
+            '<button type="button" class="th-link" id="btnRapida" title="Genera una alineación automática (ajustable después)"><i class="fas fa-magic"></i> Alineación rápida</button></span></div></div>';
         lineup.insertBefore(header, lineup.firstChild);
         const banner = document.createElement('div');
         banner.id = 'restoreBanner';
@@ -311,6 +312,7 @@
         hideRestoreBanner();
         const h = $('teamHeader');
         if (h) h.hidden = true;
+        document.body.classList.remove('squad-loaded');
         return prevResetAll.apply(this, arguments);
     };
 
@@ -320,6 +322,7 @@
         const h = $('teamHeader');
         if (!h) return;
         h.hidden = false;
+        document.body.classList.add('squad-loaded');
         const name = currentTeam ? currentTeam.name : 'Plantilla importada';
         const badge = currentTeam ? teamBadges[currentTeam.name] : '';
         const img = $('teamHeaderBadge');
@@ -859,15 +862,8 @@
     // Bloque derecho: siempre anclado por arriba (top 14). Si es más alto que la pantalla se compacta (menos espacios y
     // campo más pequeño) para que quepa entero y no haya barra interna; solo si ni así cabe, deja de ser fijo y baja con la página.
     let fitRaf = 0;
-    function doFit() {
-        const el = $('lineupSticky');
-        if (!el) return;
-        el.classList.remove('elb-compact', 'elb-nosticky');
-        el.style.removeProperty('--elb-pitch-w');
-        if (!window.matchMedia('(min-width: 1025px)').matches) return;
-        const avail = window.innerHeight - 28;
-        if (el.offsetHeight <= avail) return;
-        el.classList.add('elb-compact');
+    const PITCH_RATIO = 106 / 100; // alto / ancho del campo (ver .campo3d en mejoras.css)
+    function fitPitch(el, avail, minW) {
         let h = el.offsetHeight;
         const pitch = el.querySelector('.campo3d');
         const wrap = el.querySelector('.campo3d-wrap');
@@ -875,13 +871,34 @@
             const pad = wrap.offsetWidth - pitch.offsetWidth;
             for (let i = 0; i < 5 && h > avail; i++) {
                 const ph = pitch.offsetHeight, pw = pitch.offsetWidth;
-                const nw = Math.max(Math.round((ph - (h - avail) - 2) * 100 / 118), 215);
+                const nw = Math.max(Math.round((ph - (h - avail) - 2) / PITCH_RATIO), minW);
                 if (nw >= pw) break;
                 el.style.setProperty('--elb-pitch-w', (nw + pad) + 'px');
+                el.style.setProperty('--elb-tx', 'minmax(170px, 1fr)');
                 h = el.offsetHeight;
             }
         }
-        if (h > avail + 1) el.classList.add('elb-nosticky');
+        return h;
+    }
+    function doFit() {
+        const el = $('lineupSticky');
+        if (!el) return;
+        el.classList.remove('elb-compact', 'elb-compact2', 'elb-nosticky');
+        el.style.removeProperty('--elb-pitch-w');
+        el.style.removeProperty('--elb-tx');
+        el.style.removeProperty('top');
+        if (!window.matchMedia('(min-width: 1025px)').matches) return;
+        const avail = window.innerHeight - 28;
+        if (el.offsetHeight <= avail) return;
+        el.classList.add('elb-compact');
+        let h = fitPitch(el, avail, 215);
+        if (h > avail + 1) { el.classList.add('elb-compact2'); h = fitPitch(el, avail, 190); }
+        if (h > avail + 1) {
+            // Ni así cabe (pantalla muy baja): sigue acompañando al scroll, anclado por abajo (se pierde un poco de la franja de arriba).
+            // Solo si faltara muchísimo deja de ser fijo.
+            if (h - avail <= 160) el.style.top = (window.innerHeight - h - 14) + 'px';
+            else el.classList.add('elb-nosticky');
+        }
     }
     function updateStickyTop() {
         cancelAnimationFrame(fitRaf);
@@ -1078,13 +1095,13 @@
             '<div class="campo3d-head">' +
             '<button type="button" class="c3-chip c3-formchip" aria-haspopup="listbox" aria-expanded="false"><small>Formación</small><strong class="c3-form">—</strong><i class="fas fa-chevron-down c3-caret no-captura"></i></button>' +
             '<div class="c3-chip"><small>Táctica</small><strong class="c3-tac">—</strong></div>' +
+            '<button type="button" class="btn-screenshot-vis no-captura c3-captura" title="Capturar pantalla" aria-label="Capturar pantalla"><i class="fas fa-camera"></i></button>' +
             '<div class="c3-formmenu no-captura" hidden>' + formMenuHTML() + '</div></div>' +
             '<div class="campo3d"><canvas class="c3-bg"></canvas><div class="c3-banda" hidden><span></span></div>' +
             '<div class="c3-fichas"></div><canvas class="c3-fg"></canvas>' +
             '<div class="c3-vacio" hidden>Selecciona jugadores para verlos en el campo</div><div class="c3-msg"></div></div>' +
             '<div class="c3-banquillo"><div class="c3-banq-label">Banquillo</div><div class="c3-banq-fichas"></div></div>' +
-            '<div class="c3-ayuda no-captura"><i class="fas fa-hand-pointer"></i> Arrastra a un jugador para cambiar su posición. Suéltalo encima de un compañero para intercambiarlos.</div>' +
-            '<button type="button" class="btn-screenshot-vis no-captura c3-captura"><i class="fas fa-camera"></i> Capturar pantalla</button>' +
+            '<div class="c3-ayuda no-captura"><i class="fas fa-hand-pointer"></i> Arrastra a un jugador para cambiar su posición. Suéltalo encima de un compañero para intercambiarlos. También puedes arrastrar jugadores de la lista hasta aquí.</div>' +
             '</div>';
         wrap = container.querySelector('.campo3d-wrap');
         wrap.addEventListener('pointerdown', onPointerDown);
@@ -1114,7 +1131,7 @@
         const W = campo.clientWidth, H = campo.clientHeight;
         if (!W || !H) return;
         geo = makeGeo(W, H);
-        campo.style.setProperty('--f', clamp(W * 0.086, 28, 48).toFixed(1) + 'px');
+        campo.style.setProperty('--f', clamp(W * 0.088, 28, 58).toFixed(1) + 'px');
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const key = W + 'x' + H + '@' + dpr;
         if (key !== lastBgKey) {
@@ -1557,6 +1574,197 @@
         span.style.top = m.y + 'px';
         el.hidden = false;
     }
+
+    // ------------------------------------------------------------------
+    // Arrastrar jugadores de la lista al campo (ratón: arrastrar; táctil: mantener pulsada la tarjeta y arrastrar).
+    // Soltar en un hueco del campo = colocarlo como si se hubiera elegido con un clic (misma función selectPlayer);
+    // soltar encima de un jugador = lo sustituye y el anterior vuelve a la lista.
+    // ------------------------------------------------------------------
+    const playerByName = (name) => players.find((p) => p.name === name);
+    const dropPlace = track(function (name, band, X) {
+        const p = playerByName(name);
+        if (!p) return;
+        selectPlayer(p);
+        const i = slotOf(name);
+        if (i < 0 || i >= 11) return;
+        selectedPlayers[i].position = band;
+        p.customPosition = band;
+        customX[name] = clamp(X, 3, 65);
+        refreshAll();
+    });
+    const dropReplace = track(function (name, j) {
+        const p = playerByName(name), slot = selectedPlayers[j];
+        if (!p || !slot || !slot.player) return;
+        const prev = slot.player, pos = slot.position, lay = lastLayout[prev.name];
+        selectedPlayers[j] = { player: p, position: pos };
+        p.customPosition = pos;
+        if (lay) customX[p.name] = lay.X;
+        delete customX[prev.name];
+        refreshAll();
+    });
+    (function () {
+        const HOLD = 260, SLOP = 9;
+        let ld = null, swallowUntil = 0, scrollTimer = 0;
+        const fieldWrap = () => (document.body.classList.contains('campo-on') && geo ? document.querySelector('#visualFieldContainer .campo3d-wrap') : null);
+        function evalDrop(cx, fy) {
+            const p = playerByName(ld.name);
+            const wrap = fieldWrap();
+            if (!p || !wrap) return null;
+            const campo = wrap.querySelector('.campo3d');
+            const f = parseFloat(campo.style.getPropertyValue('--f')) || 40;
+            const els = document.elementsFromPoint(cx, fy - 6);
+            let tok = null;
+            for (const e of els) {
+                const t = e.closest && e.closest('.ficha');
+                if (t && !t.classList.contains('ficha-ghost') && !t.classList.contains('vacia') && t.dataset.name) { tok = t; break; }
+            }
+            if (tok) {
+                const j = slotOf(tok.dataset.name);
+                if (j >= 0) {
+                    const prev = selectedPlayers[j];
+                    if ((prev.position === 'GK') !== (p.position === 'GK')) return { ok: false, msg: prev.position === 'GK' ? 'El portero solo puede sustituirse por otro portero' : 'Un portero no puede ocupar un puesto de campo', el: tok };
+                    return { ok: true, label: 'Sustituye a ' + formatPlayerName(prev.player.name), el: tok, apply: () => dropReplace(p.name, j) };
+                }
+            }
+            const cr = campo.getBoundingClientRect();
+            if (inside(cr, cx, fy)) {
+                const q = geo.inv(cx - cr.left, fy - cr.top);
+                if (q.X < -2 || q.X > 70 || q.Y < -3 || q.Y > 104) return { ok: false, msg: 'Fuera del campo' };
+                let band = null;
+                BANDS.forEach(([b, a, z]) => { if (q.Y >= a && q.Y < z) band = b; });
+                if (selectedPlayers.filter((s) => s.player).length >= 16) return { ok: false, band, msg: 'Ya hay 16 jugadores: suéltalo encima de uno para sustituirlo' };
+                let t = -1;
+                for (let k = 0; k < selectedPlayers.length; k++) if (!selectedPlayers[k].player) { t = k; break; }
+                const starterFree = t === -1 ? selectedPlayers.length < 11 : t < 11;
+                if (!starterFree) return { ok: false, band, msg: 'Ya hay 11 titulares: suéltalo encima de uno para sustituirlo' };
+                if (selectedPlayers.length === 0 && p.position !== 'GK') return { ok: false, band, msg: 'El primer jugador debe ser un portero' };
+                const gks = selectedPlayers.slice(0, 11).filter((s) => s.player && s.position === 'GK').length;
+                if (p.position === 'GK') {
+                    if (band !== 'GK') return { ok: false, band, msg: 'El portero tiene que ir en la portería' };
+                    if (gks >= 1) return { ok: false, band, msg: 'Solo puede haber un portero en el once titular' };
+                } else if (band === 'GK') return { ok: false, band, msg: 'Solo puede haber un portero titular' };
+                return { ok: true, band, label: band === 'GK' ? 'Portero titular' : '→ ' + band + ' · ' + POS_NAMES[band], apply: () => dropPlace(p.name, band, q.X) };
+            }
+            const br = wrap.querySelector('.c3-banquillo').getBoundingClientRect();
+            if (inside(br, cx, fy)) return { ok: false, msg: 'Suéltalo en el campo, o encima de un jugador para sustituirlo' };
+            return null;
+        }
+        function footOf() { return ld.cy + (ld.type === 'mouse' ? 4 : -46); }
+        function placeGhost() {
+            const g = ld.ghost, r = g.getBoundingClientRect();
+            g.style.left = (ld.cx - r.width / 2) + 'px';
+            g.style.top = (footOf() - r.height) + 'px';
+        }
+        function startDrag() {
+            const wrap = fieldWrap();
+            if (!wrap) { cancel(); return; }
+            const p = playerByName(ld.name);
+            const campo = wrap.querySelector('.campo3d');
+            const tpl = document.createElement('div');
+            tpl.innerHTML = fichaHTML({ player: p, position: p.position, number: '' }, 'campo', '');
+            const g = tpl.firstChild;
+            g.classList.add('ficha-ghost');
+            g.style.setProperty('--f', (campo.style.getPropertyValue('--f') || '40px'));
+            g.style.setProperty('--s', '1.08');
+            g.style.transform = 'scale(1.08)';
+            g.style.transformOrigin = '50% 100%';
+            const hint = document.createElement('div');
+            hint.className = 'ghost-hint oculto';
+            g.appendChild(hint);
+            document.body.appendChild(g);
+            ld.ghost = g;
+            ld.active = true;
+            ld.card.classList.add('ficha-origen');
+            document.body.classList.add('elb-arrastrando');
+            snd('coger');
+            if (ld.type !== 'mouse' && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* nada */ } }
+            placeGhost();
+            scrollTimer = setInterval(autoScroll, 30);
+            update();
+        }
+        function update() {
+            if (!ld || !ld.active) return;
+            placeGhost();
+            const t = evalDrop(ld.cx, footOf());
+            ld.target = t;
+            const hint = ld.ghost.querySelector('.ghost-hint');
+            hint.textContent = t ? (t.ok ? t.label : t.msg) : '';
+            hint.className = 'ghost-hint' + (t ? (t.ok ? '' : ' no') : ' oculto');
+            document.querySelectorAll('.c3-fichas .ficha-objetivo').forEach((x) => x.classList.remove('ficha-objetivo'));
+            if (t && t.el && t.ok) t.el.classList.add('ficha-objetivo');
+            showBand(t && t.band ? t.band : null, !!(t && t.ok));
+        }
+        function autoScroll() {
+            if (!ld || !ld.active) return;
+            const m = 70;
+            if (ld.cy < m) window.scrollBy(0, -Math.ceil((m - ld.cy) / 4));
+            else if (ld.cy > window.innerHeight - m) window.scrollBy(0, Math.ceil((ld.cy - (window.innerHeight - m)) / 4));
+            else return;
+            update();
+        }
+        function cleanup() {
+            if (!ld) return;
+            clearTimeout(ld.timer);
+            clearInterval(scrollTimer);
+            document.body.classList.remove('elb-arrastrando');
+            document.querySelectorAll('.c3-fichas .ficha-objetivo').forEach((x) => x.classList.remove('ficha-objetivo'));
+            showBand(null);
+            if (ld.card) ld.card.classList.remove('ficha-origen');
+            if (ld.ghost) ld.ghost.remove();
+            ld = null;
+        }
+        function cancel() { cleanup(); }
+        document.addEventListener('pointerdown', (e) => {
+            if (ld || (e.button !== undefined && e.button !== 0)) return;
+            const card = e.target.closest && e.target.closest('.player-card[data-pname]');
+            if (!card || e.target.closest('button, select, a, input') || !fieldWrap()) return;
+            ld = { card, name: card.dataset.pname, id: e.pointerId, type: e.pointerType || 'mouse', x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, active: false, ghost: null, target: null, timer: 0 };
+            if (ld.type !== 'mouse') ld.timer = setTimeout(() => { if (ld && !ld.active) startDrag(); }, HOLD);
+        });
+        document.addEventListener('pointermove', (e) => {
+            if (!ld || e.pointerId !== ld.id) return;
+            ld.cx = e.clientX; ld.cy = e.clientY;
+            const moved = Math.hypot(ld.cx - ld.x0, ld.cy - ld.y0);
+            if (!ld.active) {
+                if (ld.type === 'mouse') { if (moved >= 6) startDrag(); }
+                else if (moved > SLOP) cancel();
+                return;
+            }
+            e.preventDefault();
+            update();
+        });
+        function finish(e, cancelled) {
+            if (!ld || e.pointerId !== ld.id) return;
+            if (!ld.active) { cancel(); return; }
+            const t = ld.target, g = ld.ghost;
+            swallowUntil = Date.now() + 500;
+            if (!cancelled && t && t.ok) {
+                cleanup();
+                snd('soltar');
+                t.apply();
+            } else {
+                const msg = !cancelled ? (t && t.msg ? t.msg : 'Suelta al jugador dentro del campo') : '';
+                cleanup();
+                if (msg) { snd('error'); flashMsg(msg); }
+            }
+        }
+        document.addEventListener('pointerup', (e) => finish(e, false));
+        document.addEventListener('pointercancel', (e) => finish(e, true));
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ld && ld.active) cancel(); });
+        document.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest('.player-card[data-pname]')) e.preventDefault(); });
+        document.addEventListener('contextmenu', (e) => { if (ld) e.preventDefault(); });
+        document.addEventListener('touchmove', (e) => { if (ld && ld.active && e.cancelable) e.preventDefault(); }, { passive: false });
+        document.addEventListener('click', (e) => { if (Date.now() < swallowUntil && e.target.closest && e.target.closest('.player-card')) { e.stopPropagation(); e.preventDefault(); } }, true);
+        window.elbDragState = () => (ld ? { active: ld.active, name: ld.name } : null);
+        // Ayuda para pruebas: punto de pantalla del campo (X, Y en metros)
+        window.elbFieldPoint = (X, Y) => {
+            const c = document.querySelector('#visualFieldContainer .campo3d');
+            if (!geo || !c) return null;
+            const r = c.getBoundingClientRect(), p = geo.proj(X, Y, 0);
+            return { x: r.left + p.x, y: r.top + p.y };
+        };
+    })();
+
     let msgTimer = null;
     function flashMsg(text) {
         const el = document.querySelector('#visualFieldContainer .c3-msg');
