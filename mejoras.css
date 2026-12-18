@@ -317,7 +317,8 @@ button.ce-open-btn { --b1: #7c3aed; --b2: #5b21b6; }
     box-shadow: inset 0 0 24px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.4); font-family: "JetBrains Mono", "Fira Code", Consolas, monospace; font-size: 12.5px; line-height: 1.55; }
 .team-header { background: linear-gradient(120deg, rgba(59,130,246,.18), rgba(15,23,42,.6)); border: 1px solid rgba(96,165,250,.28); border-radius: 16px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
 .th-name { color: #fff; letter-spacing: .02em; }
-.restore-banner { background: rgba(59,130,246,.12); border-color: rgba(96,165,250,.4); border-radius: 14px; }
+.restore-banner { background: rgba(251,191,36,.12); border-color: rgba(251,191,36,.5); border-radius: 14px; }
+.restore-banner .rb-main i { color: #fbbf24; }
 .restore-banner .rb-warn i { color: #f87171; }
 .validation-panel { background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.4); border-radius: 14px; }
 .validation-panel.ok { background: rgba(74,222,128,.09); border-color: rgba(74,222,128,.5); box-shadow: 0 0 18px rgba(74,222,128,.12); }

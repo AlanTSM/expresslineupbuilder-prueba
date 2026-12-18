@@ -116,9 +116,9 @@
             '<div class="th-info"><div id="teamHeaderName" class="th-name"></div>' +
             '<div class="th-meta"><span id="teamHeaderDate"></span>' +
             '<span class="th-links">' +
+            '<button type="button" class="th-link" id="btnRapida" title="Genera una alineación automática (ajustable después)"><i class="fas fa-magic"></i> Alineación rápida</button>' +
             '<button type="button" class="th-link" id="btnCargar" title="Cargar una alineación guardada (.txt)"><i class="fas fa-folder-open"></i> Cargar</button>' +
-            '<button type="button" class="th-link" id="btnEmpezar" title="Borra la alineación guardada de este equipo"><i class="fas fa-eraser"></i> Empezar de nuevo</button>' +
-            '<button type="button" class="th-link" id="btnRapida" title="Genera una alineación automática (ajustable después)"><i class="fas fa-magic"></i> Alineación rápida</button></span></div></div>';
+            '<button type="button" class="th-link" id="btnVerPlantilla" title="Ver la plantilla completa"><i class="fas fa-table"></i> Ver plantilla</button></span></div></div>';
         lineup.insertBefore(header, lineup.firstChild);
         const banner = document.createElement('div');
         banner.id = 'restoreBanner';
@@ -168,7 +168,7 @@
         lineup.appendChild(inner);
         window.addEventListener('resize', updateStickyTop);
         if (window.ResizeObserver) new ResizeObserver(updateStickyTop).observe(inner);
-        $('btnEmpezar').onclick = empezarDeNuevo;
+        $('btnVerPlantilla').onclick = () => { snd('clic'); openSquadViewer(); };
         $('btnRapida').onclick = () => { snd('clic'); openQuickLineupModal(); };
         $('teamAbbr').addEventListener('input', () => { renderValidation(); saveState(); updateHead(); });
         document.addEventListener('keydown', (e) => {
@@ -339,7 +339,6 @@
         ab.readOnly = official;
         ab.classList.toggle('abbr-oficial', official);
         ab.title = official ? 'Abreviación oficial del equipo (solo se puede cambiar con una plantilla importada)' : 'Abreviación del equipo (3 letras)';
-        $('btnEmpezar').style.display = currentTeam ? '' : 'none';
     }
 
     function empezarDeNuevo() {
